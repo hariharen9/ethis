@@ -1,0 +1,206 @@
+.cm-editor { height: 100%; background: none; color: var(--ink) }
+.cm-editor.cm-focused { outline: none }
+.cm-editor .cm-scroller { font-family: inherit; line-height: inherit; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
+.cm-editor .cm-cursor { border-left: 2px solid var(--pencil); margin-left: -1px }
+.cm-editor .cm-selectionBackground, .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: color-mix(in srgb, var(--nonphoto) 48%, transparent) }
+.cm-editor .cm-searchMatch { background: var(--amber-wash); border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 45%, transparent) }
+.cm-editor .cm-searchMatch-selected { background: color-mix(in srgb, var(--amber) 42%, var(--page)) }
+.cm-editor .cm-selectionMatch { background: var(--panel) }
+.cm-editor .cm-dropCursor { border-left-color: var(--pencil) }
+
+/* ---------- the page ---------- */
+.is-rich { font: 400 17px/1.62 var(--text) }
+.is-rich .cm-content { box-sizing: border-box; width: 100%; max-width: 860px; margin: 0 auto; padding: 34px 64px 42vh; caret-color: var(--pencil) }
+.is-rich .cm-line { padding: 0; position: relative; padding-left: calc(var(--d, 0) * 26px) }
+.is-rich .md-gap { font-size: 0; height: 0.8rem; line-height: 0.8rem }
+.is-rich [data-hint]:not(.md-item)::before, .is-rich .md-item[data-hint]::after { content: attr(data-hint); color: var(--ink-faint); opacity: 0.75; pointer-events: none; font-weight: inherit; position: absolute }
+
+.md-h { font-weight: 700; letter-spacing: -0.012em; line-height: 1.25; text-wrap: pretty }
+.is-rich .md-h1 { font-size: 2.05rem; letter-spacing: -0.026em; font-weight: 760; padding-bottom: 2px }
+.is-rich .md-h2 { font-size: 1.5rem; letter-spacing: -0.018em; padding-top: 1rem }
+.is-rich .md-h3 { font-size: 1.2rem; padding-top: 0.55rem }
+.is-rich .md-h4 { font-size: 1.0625rem; padding-top: 0.3rem }
+.is-rich .md-h5, .is-rich .md-h6 { font-size: 0.98rem; color: var(--ink-soft); padding-top: 0.3rem }
+.is-rich .cm-line.md-h:first-child { padding-top: 0 }
+
+.md-strong { font-weight: 700 }
+.md-h .md-strong { font-weight: inherit }
+.md-em { font-style: italic }
+.md-strike, .md-html-s, .md-html-del { text-decoration: line-through; color: var(--ink-soft) }
+.md-icode, .md-html-code, .md-cell code { font-family: var(--mono); font-size: 0.86em; background: var(--panel); padding: 0.14em 0.36em; border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone }
+.md-link { color: var(--pencil); text-decoration: underline; text-decoration-color: var(--nonphoto); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: text }
+.md-tag { font-family: var(--mono); font-size: 0.8em; color: var(--ink-faint) }
+.md-note-ref { font-size: 0.75em; vertical-align: super; line-height: 0; color: var(--pencil) }
+.md-html-b, .md-html-strong { font-weight: 700 }
+.md-html-i, .md-html-em { font-style: italic }
+.md-html-u, .md-html-ins { text-decoration: underline; text-underline-offset: 3px }
+.md-html-sub { font-size: 0.75em; vertical-align: sub; line-height: 0 }
+.md-html-sup { font-size: 0.75em; vertical-align: super; line-height: 0 }
+.md-html-small { font-size: 0.86em }
+.md-html-mark, .md-cell mark, .md-preview mark { background: var(--amber-wash); color: inherit; border-radius: 3px }
+.md-html-kbd, .md-cell kbd, .md-preview kbd { font-family: var(--mono); font-size: 0.78em; color: var(--ink); padding: 0.16em 0.44em; border-radius: 5px; background: var(--page); box-shadow: inset 0 0 0 1px var(--rule), inset 0 -2px 0 var(--rule) }
+
+/* Lists: the marker hangs in the indent so text lines up. */
+.is-rich .md-item { padding-top: 2px; padding-bottom: 2px }
+.md-bullet, .md-num, .md-check { display: inline-block; width: 26px; margin-left: -26px; text-indent: 0; white-space: nowrap }
+.md-item-nested .md-bullet, .md-item-nested .md-num { margin-left: 0 }
+.md-num { color: var(--ink-soft); padding-right: 6px; min-width: 26px; width: auto }
+.md-bullet::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-soft); margin-left: 7px; vertical-align: 0.16em }
+.md-bullet[data-depth='1']::before { background: none; box-shadow: inset 0 0 0 1.5px var(--ink-soft) }
+.md-bullet[data-depth='2']::before { border-radius: 1px; width: 5px; height: 5px }
+.md-check input { appearance: none; width: 17px; height: 17px; margin: 0 0 0 1px; border-radius: 5px; border: 1.5px solid var(--ink-faint); vertical-align: top; position: relative; top: 5px; cursor: pointer; display: inline-grid; place-content: center }
+.md-check input:hover { border-color: var(--pencil); background: var(--wash) }
+.md-check input:checked { background: var(--pencil); border-color: var(--pencil) }
+.md-check input:checked::before { content: ''; width: 9px; height: 5px; border: solid var(--page); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg) }
+.md-done { color: var(--ink-faint) }
+
+/* Quotes and callouts */
+.is-rich .md-q { padding-left: calc(var(--q, 1) * 20px + var(--d, 0) * 26px); color: var(--ink-soft) }
+.md-q::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--q) * 20px - 17px); background: repeating-linear-gradient(90deg, var(--nonphoto) 0 3px, transparent 3px 20px) }
+.is-rich .md-callout { --tone: var(--pencil); --tint: var(--wash); color: var(--ink); background: color-mix(in srgb, var(--tint) 58%, var(--page)); padding-right: 18px }
+.md-callout::before { background: var(--tone); width: 3px }
+.is-rich .md-callout-first { padding-top: 10px; border-radius: 0 9px 0 0 }
+.is-rich .md-callout-last { padding-bottom: 12px; border-radius: 0 0 9px 0 }
+.md-callout-tip { --tone: var(--green) !important; --tint: var(--green-wash) !important }
+.md-callout-important { --tone: var(--violet) !important; --tint: var(--violet-wash) !important }
+.md-callout-warning { --tone: var(--amber) !important; --tint: var(--amber-wash) !important }
+.md-callout-caution { --tone: var(--red) !important; --tint: var(--red-wash) !important }
+.md-callout-label { display: inline-flex; align-items: center; gap: 7px; font-weight: 660; font-size: 0.93em; color: var(--tone); border-radius: 5px }
+
+/* Code */
+.is-rich .md-code, .is-rich .md-src, .is-rich .md-front { font: 400 14px/1.65 var(--mono); background: var(--panel); padding-left: calc(18px + var(--d, 0) * 26px); padding-right: 18px; tab-size: 4; font-variant-ligatures: none }
+.is-rich .md-code-first { border-radius: 10px 10px 0 0; padding-top: 5px; padding-right: 8px; line-height: 30px }
+.is-rich .md-code-last { border-radius: 0 0 10px 10px; padding-bottom: 12px }
+.is-rich .md-code-end { height: 13px; line-height: 13px; padding-bottom: 0; font-size: 0 }
+.is-rich .md-code-bare { padding-top: 12px; line-height: 1.65 }
+.is-rich .md-code-bare.md-code-last { border-radius: 10px }
+.md-code-bar { display: inline-flex; width: 100%; vertical-align: top; align-items: center; justify-content: space-between; font-family: var(--text); height: 28px }
+.md-code-lang { font-size: 12.5px; color: var(--ink-faint); border-radius: 5px; padding: 2px 6px; margin-left: -6px }
+.md-code-copy { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--ink-faint) }
+.md-code-lang:hover, .md-code-copy:hover { background: var(--page); color: var(--ink) }
+.is-still .md-code-copy { display: none }
+.is-rich .md-src-first { border-radius: 10px 10px 0 0; padding-top: 10px }
+.is-rich .md-src-last { padding-bottom: 10px }
+.is-rich .md-front { font-size: 13px; color: var(--ink-soft) }
+.is-rich .md-front-first { border-radius: 10px 10px 0 0; font: 540 12.5px/1 var(--text); color: var(--ink-faint); padding-top: 13px; padding-bottom: 7px }
+.md-front-first::after { content: 'Page settings' }
+.is-rich .md-front-last { border-radius: 0 0 10px 10px; line-height: 0.6 }
+.is-rich .md-ref { font: 400 13px/1.6 var(--mono); color: var(--ink-faint) }
+.tok-key { color: var(--violet) } .tok-str { color: var(--green) } .tok-com { color: var(--ink-faint); font-style: italic }
+.tok-num { color: var(--amber) } .tok-fn { color: var(--pencil) } .tok-type { color: var(--amber) } .tok-prop { color: var(--pencil) } .tok-del { color: var(--red) }
+
+/* Drawn blocks */
+.md-rule { display: block; height: 1px; background: var(--rule); margin: 0.75em 0 }
+.md-rule-line { cursor: default }
+.md-preview { padding: 2px 0 2px calc(var(--d, 0) * 26px) }
+.md-preview:not(.is-open) .md-preview-body { border-radius: 8px; transition: box-shadow 120ms }
+.is-rich:not(.is-still) .md-preview:not(.is-open) .md-preview-body:hover { box-shadow: 0 0 0 6px var(--panel); background: var(--panel) }
+.md-preview.is-open { background: var(--page); border: 1px solid var(--panel); border-width: 0 8px 8px; border-radius: 0 0 10px 10px; padding: 14px }
+.md-preview-math .md-preview-body { text-align: center; padding: 6px; overflow-x: auto }
+.md-preview-mermaid .md-preview-body { display: grid; place-items: center; padding: 8px; min-height: 60px }
+.md-preview svg { max-width: 100%; height: auto }
+.md-preview .is-bad, .md-math.is-bad { color: var(--red); font: 400 14px/1.5 var(--mono); text-align: left }
+.md-preview-html h1, .md-preview-html h2, .md-preview-html h3 { line-height: 1.25; margin: 0.35em 0; font-weight: 720; letter-spacing: -0.015em }
+.md-preview-html h1 { font-size: 2.05rem }
+.md-preview-html p { margin: 0.35em 0 }
+.md-preview-html a { color: var(--pencil); text-underline-offset: 3px }
+.md-preview-html img { max-width: 100%; vertical-align: middle }
+.md-preview-html table { border-collapse: collapse }
+.md-preview-html td, .md-preview-html th { border: 1px solid var(--rule); padding: 6px 11px }
+.md-preview.is-code .md-preview-body { font: 400 13px/1.55 var(--mono); color: var(--ink-faint); white-space: pre-wrap }
+.md-img { display: inline-block; max-width: 100%; vertical-align: middle; line-height: 0; border-radius: 4px; cursor: pointer }
+.md-img img { max-width: 100%; border-radius: 4px }
+.is-rich:not(.is-still) .md-img:hover { outline: 2px solid var(--nonphoto); outline-offset: 2px }
+.md-img.is-missing { line-height: 1.4; padding: 5px 11px; background: var(--red-wash); color: var(--red); font-size: 14px }
+.md-math { cursor: pointer }
+.md-math-src { font-family: var(--mono); font-size: 0.88em; background: var(--wash); border-radius: 4px; padding: 0.1em 0.25em }
+
+/* Toggles */
+.md-toggle { display: flex; align-items: center; gap: 4px; padding: 3px 0 3px calc(var(--d, 0) * 26px) }
+.md-toggle-arrow { width: 24px; height: 24px; margin-left: -4px; display: grid; place-items: center; border-radius: 6px; color: var(--ink-soft); flex: none }
+.md-toggle-arrow:hover { background: var(--panel); color: var(--ink) }
+.md-toggle-arrow svg { transition: transform 130ms ease-out }
+.md-toggle-arrow.is-open svg { transform: rotate(90deg) }
+.md-toggle-title { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-weight: 600; padding: 0; height: 28px }
+.is-rich .md-in-toggle { margin-left: 24px }
+.is-rich .md-toggle-end { height: 6px; line-height: 6px; font-size: 0 }
+
+/* Tables */
+.md-table { position: relative; padding: 6px 26px 24px calc(var(--d, 0) * 26px); margin-right: -26px; width: fit-content; max-width: calc(100% + 26px); font-size: 15.5px; line-height: 1.5 }
+.md-table-scroll { overflow-x: auto; padding: 14px 0 0 16px; margin: -14px 0 0 -16px; scrollbar-width: thin }
+.md-table table { border-collapse: separate; border-spacing: 0 }
+.md-table th, .md-table td { position: relative; border: solid var(--rule); border-width: 0 1px 1px 0; padding: 8px 13px; min-width: 84px; max-width: 420px; text-align: left; vertical-align: top; cursor: text }
+.md-table tr > :first-child { border-left-width: 1px }
+.md-table tr:first-child > * { border-top-width: 1px; background: var(--panel); font-weight: 640 }
+.md-table tr:first-child > :first-child { border-top-left-radius: 9px } .md-table tr:first-child > :last-child { border-top-right-radius: 9px }
+.md-table tr:last-child > :first-child { border-bottom-left-radius: 9px } .md-table tr:last-child > :last-child { border-bottom-right-radius: 9px }
+.md-table .is-active { box-shadow: inset 0 0 0 2px var(--pencil) }
+.md-cell { min-height: 1.5em; overflow-wrap: break-word }
+.md-cell .cm-editor { height: auto; font: inherit; line-height: inherit }
+.md-cell .cm-scroller { overflow: visible; line-height: inherit }
+.md-cell .cm-content { padding: 0; min-width: 2px }
+.md-cell .cm-line { padding: 0 }
+.md-grip, .md-table-add { position: absolute; display: grid; place-items: center; color: var(--ink-faint); background: var(--page); border-radius: 6px; opacity: 0; transition: opacity 90ms; z-index: 2; box-shadow: inset 0 0 0 1px var(--rule) }
+.md-grip:hover, .md-table-add:hover { color: var(--pencil); background: var(--wash) }
+.md-grip-col { top: -9px; left: 50%; width: 26px; height: 16px; transform: translateX(-50%) }
+.md-grip-row { left: -9px; top: 50%; width: 16px; height: 26px; transform: translateY(-50%) }
+.md-grip-row svg { transform: rotate(90deg) }
+.md-grip svg { width: 13px }
+:is(th, td):hover > .md-grip, .is-active > .md-grip, tr:hover > :first-child > .md-grip-row, .md-table:hover > .md-table-add, .md-table:focus-within > .md-table-add, .md-grip:focus-visible { opacity: 1 }
+.md-table-add-col { top: 6px; bottom: 24px; right: 5px; width: 16px }
+.md-table-add-row { left: calc(var(--d, 0) * 26px); right: 26px; bottom: 3px; height: 16px }
+.md-table-add svg { width: 12px }
+
+/* Margin tools */
+.handles { position: absolute; left: -56px; top: -14px; display: flex; opacity: 0; pointer-events: none; transition: opacity 90ms; z-index: 5 }
+.handles.is-on { opacity: 1; pointer-events: auto }
+.handles button { width: 19px; height: 28px; display: grid; place-items: center; color: var(--ink-faint); border-radius: 5px }
+.handles button:hover { background: var(--panel); color: var(--ink) }
+.handle-grip { cursor: grab; touch-action: none }
+.drop-line { position: absolute; display: none; height: 3px; border-radius: 2px; background: var(--pencil); pointer-events: none; z-index: 6 }
+.drag-shade { position: absolute; display: none; background: color-mix(in srgb, var(--nonphoto) 26%, transparent); border-radius: 8px; pointer-events: none; z-index: 4 }
+.drop-line.is-on, .drag-shade.is-on { display: block }
+.md-bars { pointer-events: none }
+.md-bar { border-radius: 2px; background: var(--pencil) }
+.md-bar-removed { background: var(--red) }
+
+/* ---------- raw view ---------- */
+.is-raw { font: 400 14px/1.7 var(--mono); font-variant-ligatures: none }
+.is-raw .cm-content { padding: 26px 24px 40vh 30px; caret-color: var(--pencil); max-width: 1000px }
+.is-raw .cm-gutters { background: none; border: 0; color: var(--ink-faint); opacity: 0.7; padding-left: 14px }
+.is-raw .cm-activeLine { background: color-mix(in srgb, var(--panel) 60%, transparent) }
+.is-raw .cm-activeLineGutter { background: none; color: var(--ink) }
+.src-mark { color: var(--pencil) } .src-head, .src-strong { font-weight: 700 } .src-em { font-style: italic } .src-link { color: var(--pencil) } .src-code { color: var(--green) }
+
+/* ---------- review ---------- */
+.still { border-radius: 8px; border-left: 3px solid var(--pencil); background: color-mix(in srgb, var(--add-wash) 26%, var(--page)); max-height: 340px; overflow: auto }
+.still.md-removed { border-left-color: var(--red); background: color-mix(in srgb, var(--red-wash) 36%, var(--page)) }
+.still + .still { margin-top: 5px }
+.still .cm-editor { height: auto; color: var(--ink) }
+.still .is-rich { font-size: 15.5px }
+.still .is-rich .cm-content, .still .is-raw .cm-content { padding: 10px 16px; max-width: none; min-height: 0 }
+.still .md-h1 { font-size: 1.6rem }
+.still .md-h2, .still .md-h3 { padding-top: 0 }
+.still .md-table { padding-bottom: 6px; margin-right: 0 }
+span.md-added { background: var(--add-wash); border-radius: 3px; box-shadow: 0 1.5px 0 var(--pencil) }
+span.md-removed { background: var(--red-wash); border-radius: 3px; text-decoration: line-through; text-decoration-color: var(--red) }
+.md-table .md-added { background: var(--add-wash) !important }
+.md-table .md-removed { background: var(--red-wash) !important; text-decoration: line-through }
+
+/* ---------- find ---------- */
+.cm-editor .cm-panels { background: var(--page); color: var(--ink); border: 0; z-index: 8 }
+.cm-editor .cm-panels-top { border-bottom: 1px solid var(--rule) }
+.cm-editor .cm-search { font: 400 13px/1.4 var(--text); padding: 9px 40px 9px 16px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.cm-editor .cm-search br { display: none }
+.cm-editor .cm-search .cm-textfield { font: inherit; height: 30px; margin: 0; padding: 0 10px; border: 1px solid var(--rule); border-radius: 7px; background: var(--page); width: 190px }
+.cm-editor .cm-search .cm-textfield:focus { outline: 2px solid var(--pencil); outline-offset: -1px }
+.cm-editor .cm-search .cm-button { font: 520 13px/1 var(--text); height: 30px; margin: 0; padding: 0 10px; border: 0; border-radius: 7px; background: var(--panel); color: var(--ink) }
+.cm-editor .cm-search .cm-button:hover { background: var(--wash) }
+.cm-editor .cm-search label { display: inline-flex; align-items: center; gap: 4px; margin: 0 2px; font-size: 13px; color: var(--ink-soft) }
+.cm-editor .cm-search input[type='checkbox'] { accent-color: var(--pencil); margin: 0 }
+.cm-editor .cm-search [name='close'] { position: absolute; right: 12px; top: 10px; width: 28px; height: 28px; font-size: 20px; color: var(--ink-soft); border-radius: 6px; cursor: pointer }
+
+@media (max-width: 760px) {
+  .is-rich .cm-content { padding-left: 26px; padding-right: 18px }
+  .handles { display: none }
+}

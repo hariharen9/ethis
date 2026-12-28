@@ -1,0 +1,285 @@
+// What a person does, checked against what lands on disk.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { open, shut } from './harness.mjs'
+
+const only = process.argv[2]
+const tests = {}
+const test = (name, f) => (tests[name] = f)
+const mouse = async (e, sel, nth = 0) => {
+  const b = await e.page.locator(sel).nth(nth).boundingBox()
+  await e.page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+}
+const save = async (e) => { await e.keys('Control+s'); await e.page.waitForSelector('.toast'); }
+
+test('one word changes one line, whatever the line endings', async () => {
+  const text = '\uFEFF# Title\r\n\r\nSome   text  here\nand more\r\n\r\n* a\n+ b\r\n\r\nend'
+  const e = await open(text)
+  await e.at('Title'); await e.type('s'); await save(e)
+  assert.equal(e.disk(), text.replace('Title', 'Titles'))
+  await e.close()
+})
+test('close saves and returns exit code 0', async () => {
+  const e = await open('hello\n', { args: ['--diff'] })
+  await e.at('hello'); await e.type(' there')
+  await e.page.waitForSelector('button.solid:has-text("Save and close")')
+  await e.keys('Control+Enter')
+  assert.equal(await e.exit, 0)
+  assert.equal(e.disk(), 'hello there\n')
+  assert.equal(e.stdout(), '--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-hello\n+hello there\n')
+  await e.close()
+})
+test('saving right after a keystroke includes it', async () => {
+  for (const key of ['Control+s', 'Control+Enter']) {
+    const e = await open('hello\n')
+    // Both events land in the same frame, before the screen has caught up.
+    await e.page.evaluate((k) => {
+      const v = window.__mdthis.view
+      v.dispatch({ changes: { from: 5, insert: '!' }, userEvent: 'input.type' })
+      v.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: k.split('+')[1], ctrlKey: true, bubbles: true, cancelable: true }))
+    }, key)
+    if (key === 'Control+Enter') assert.equal(await e.exit, 0)
+    else await e.page.waitForSelector('.toast >> text=Saved')
+    assert.equal(e.disk(), 'hello!\n')
+    await e.close()
+  }
+})
+test('discard leaves the file and returns exit code 1', async () => {
+  const e = await open('hello\n')
+  await e.at('hello'); await e.type(' there')
+  await e.page.waitForSelector('.dot')
+  await e.page.click('[aria-label="Copy, export and more"]')
+  await e.page.click('text=Discard changes and close')
+  await e.page.click('dialog button.danger')
+  assert.equal(await e.exit, 1)
+  assert.equal(e.disk(), 'hello\n')
+  await e.close()
+})
+test('typing a table cell changes one row', async () => {
+  const text = '| a   | b |\n|-----|---|\n| one | 2 |\n| x   | y |\n'
+  const e = await open(text)
+  await mouse(e, '.md-table td', 0); await e.keys('End'); await e.type('s'); await e.keys('Tab'); await e.type('9')
+  assert.equal(await e.doc(), '| a   | b |\n|-----|---|\n| ones | 9 |\n| x   | y |\n')
+  await e.keys('Control+z'); await e.keys('Control+z')
+  assert.equal(await e.doc(), text)
+  await e.close()
+})
+test('Tab in the last cell adds a row', async () => {
+  const e = await open('| a | b |\n|---|---|\n| 1 | 2 |\n')
+  await mouse(e, '.md-table td', 1); await e.keys('Tab'); await e.type('3'); await e.keys('Tab'); await e.type('4')
+  assert.equal(await e.doc(), '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n')
+  await e.close()
+})
+test('bold inside a cell, and menus for columns', async () => {
+  const e = await open('| a | b |\n|---|---|\n| one | 2 |\n')
+  await mouse(e, '.md-table td', 0); await e.keys('Control+a', 'Control+b')
+  assert.match(await e.doc(), /\| \*\*one\*\* \| 2 \|/)
+  await e.page.hover('.md-table th >> nth=1')
+  await e.page.click('.md-table th:nth-child(2) .md-grip-col')
+  await e.page.click('.menu >> text=Align right')
+  assert.match(await e.doc(), /\|---\|--:\|/)
+  await e.close()
+})
+test('arrow keys walk through a page, into and out of a table', async () => {
+  const e = await open('# Top\n\none\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\ncode\n```\n\nlast\n')
+  await e.at('Top')
+  await e.keys('ArrowDown'); assert.equal(await e.cursor(), 'one'.length + 7, 'heading to paragraph')
+  await e.keys('ArrowDown'); await e.page.waitForSelector('th.is-active')
+  await e.keys('ArrowDown'); await e.page.waitForSelector('td.is-active')
+  await e.keys('ArrowDown')
+  assert.equal(await e.cursor(), (await e.doc()).indexOf('code'), 'table to code')
+  await e.keys('ArrowDown'); const at = await e.cursor(), d = await e.doc()
+  assert.ok(at >= d.indexOf('last'), 'code to last: ' + at)
+  await e.keys('ArrowUp'); assert.ok((await e.cursor()) >= d.indexOf('code') && (await e.cursor()) <= d.indexOf('code') + 4, 'back into code')
+  await e.keys('ArrowUp'); await e.page.waitForSelector('td.is-active')
+  await e.close()
+})
+test('left and right cross blocks without getting stuck', async () => {
+  const e = await open('one\n\n## two\n\n- three\n')
+  await e.at('one')
+  await e.keys('ArrowRight'); assert.equal(await e.cursor(), 8)
+  await e.keys('ArrowLeft'); assert.equal(await e.cursor(), 3)
+  await e.at('two'); await e.keys('ArrowRight'); assert.equal(await e.cursor(), 15)
+  await e.keys('Home', 'ArrowLeft'); assert.equal(await e.cursor(), 11)
+  await e.close()
+})
+test('slash menu', async () => {
+  const e = await open('intro\n')
+  await e.at('intro'); await e.keys('Enter'); await e.type('/head')
+  await e.page.waitForSelector('.slash')
+  await e.keys('ArrowDown', 'Enter'); await e.type('Setup')
+  assert.equal(await e.doc(), 'intro\n\n## Setup\n')
+  await e.keys('Enter'); await e.type('/table'); await e.page.waitForSelector('.slash'); await e.keys('Enter')
+  await e.page.waitForSelector('.md-table')
+  assert.match(await e.doc(), /## Setup\n\n\| Column \| Column \|/)
+  await e.close()
+})
+test('typing Markdown still works', async () => {
+  const e = await open('')
+  await e.type('# Hi'); await e.keys('Enter'); await e.type('- a'); await e.keys('Enter'); await e.type('b **bold** x'); await e.keys('Enter', 'Enter'); await e.type('done')
+  assert.equal(await e.doc(), '# Hi\n\n- a\n- b **bold** x\n\ndone')
+  await e.close()
+})
+test('format bar and link card', async () => {
+  const e = await open('some words here\n')
+  await e.page.locator('.cm-line').first().dblclick({ position: { x: 60, y: 12 } })
+  await e.page.click('.bar [aria-label^="Bold"]')
+  assert.equal(await e.doc(), 'some **words** here\n')
+  await e.keys('Control+k'); await e.type('https://x.y'); await e.keys('Enter')
+  assert.equal(await e.doc(), 'some **[words](https://x.y)** here\n')
+  await e.close()
+})
+test('checkboxes change one character', async () => {
+  const e = await open('- [ ] a\n- [x] b\n')
+  await mouse(e, '.md-check input', 0); await mouse(e, '.md-check input', 1)
+  assert.equal(await e.doc(), '- [x] a\n- [ ] b\n')
+  await e.close()
+})
+test('dragging a block', async () => {
+  const e = await open('one\n\ntwo\n\nthree\n')
+  await e.page.hover('.cm-line:has-text("three")')
+  const g = await e.page.locator('.handle-grip').boundingBox(), top = await e.page.locator('.cm-line:has-text("one")').boundingBox()
+  await e.page.mouse.move(g.x + 9, g.y + 14); await e.page.mouse.down()
+  await e.page.mouse.move(g.x + 9, g.y - 20, { steps: 4 }); await e.page.mouse.move(g.x + 9, top.y + 2, { steps: 6 })
+  await e.page.waitForTimeout(80); await e.page.mouse.up()
+  assert.equal(await e.doc(), 'three\n\none\n\ntwo\n')
+  await e.page.waitForTimeout(120)
+  assert.equal(await e.page.locator('.menu').count(), 0, 'a drag must not open the menu')
+  await e.page.hover('.cm-line:has-text("two")'); await e.page.click('.handle-grip'); await e.page.click('.menu >> text=Heading 2')
+  assert.equal(await e.doc(), 'three\n\none\n\n## two\n')
+  await e.close()
+})
+test('review shows changes and undoes one', async () => {
+  const e = await open('# T\n\none\n\n| a |\n|---|\n| 1 |\n\nthree\n')
+  await e.at('one'); await e.type('!'); await e.at('three'); await e.type('?')
+  await e.page.click('button:has-text("2 changes")')
+  assert.equal(await e.page.locator('dialog section').count(), 2)
+  await e.page.click('dialog section >> nth=0 >> text=Undo this')
+  assert.equal(await e.doc(), '# T\n\none\n\n| a |\n|---|\n| 1 |\n\nthree?\n')
+  await e.close()
+})
+test('a file changed elsewhere is never overwritten', async () => {
+  const { writeFileSync } = await import('node:fs')
+  const e = await open('one\n\ntwo\n\nthree\n')
+  await e.page.waitForTimeout(200)
+  writeFileSync(e.path, 'one\n\ntwo\n\nTHREE\n')
+  await e.page.waitForFunction(() => window.__mdthis.view.state.doc.toString().includes('THREE'), null, { timeout: 5000 })
+  await e.at('one'); await e.type(' mine'); await e.page.waitForSelector('.dot')
+  writeFileSync(e.path, 'one\n\ntwo theirs\n\nTHREE\n')
+  await e.page.click('dialog >> text=Keep both', { timeout: 5000 })
+  await save(e)
+  assert.equal(e.disk(), 'one mine\n\ntwo theirs\n\nTHREE\n')
+  await e.at('one mine'); await e.type(' again'); await e.page.waitForSelector('.dot')
+  writeFileSync(e.path, 'one theirs\n\ntwo theirs\n\nTHREE\n')
+  await e.page.waitForSelector('dialog >> text=changed the same lines', { timeout: 5000 })
+  // Someone still typing must not pick an answer by accident.
+  await e.keys('Enter', 'Space', 'Escape', 'Escape', 'Escape'); await e.page.waitForTimeout(100)
+  assert.equal(await e.page.locator('dialog[open] >> text=Keep mine').count(), 1, 'the question must stay open')
+  await e.page.click('dialog >> text=Keep mine'); await save(e)
+  assert.equal(e.disk(), 'one mine again\n\ntwo theirs\n\nTHREE\n')
+  await e.close()
+})
+test('closing the window keeps unsaved text', async () => {
+  const e = await open('one\n')
+  await e.at('one'); await e.type(' two'); await e.page.waitForTimeout(500)
+  await e.page.close({ runBeforeUnload: false })
+  assert.equal(await e.exit, 1)
+  const kept = /kept in (.+)/.exec(e.stderr())[1].trim()
+  assert.equal(readFileSync(kept, 'utf8'), 'one two\n')
+  assert.equal(e.disk(), 'one\n')
+  await e.close()
+})
+test('closing a big file keeps the very last keystroke', async () => {
+  const text = 'line of text é\n'.repeat(9000)
+  const e = await open(text)
+  await e.page.waitForTimeout(300)
+  await e.page.evaluate(() => { const v = window.__mdthis.view; for (const c of 'last') v.dispatch({ changes: { from: 4, insert: c }, userEvent: 'input.type' }) })
+  await e.page.waitForTimeout(30)
+  await e.page.close({ runBeforeUnload: false })
+  assert.equal(await e.exit, 1)
+  assert.equal(readFileSync(/kept in (.+)/.exec(e.stderr())[1].trim(), 'utf8'), 'linetsal of text é\n' + text.slice('line of text é\n'.length))
+  await e.close()
+})
+test('unsaved edits survive a reload, even if the file changed', async () => {
+  const { writeFileSync } = await import('node:fs')
+  const e = await open('one\n\ntwo\n')
+  e.page.on('dialog', (d) => d.accept())
+  await e.at('one'); await e.type(' mine'); await e.page.waitForTimeout(400)
+  await e.page.reload(); await e.page.waitForSelector('.cm-content')
+  assert.equal(await e.doc(), 'one mine\n\ntwo\n'); await e.page.waitForSelector('.dot')
+  await e.page.goto('about:blank'); writeFileSync(e.path, 'one\n\ntwo theirs\n'); await e.page.goto(e.url)
+  await e.page.click('dialog >> text=Keep both'); await save(e)
+  assert.equal(e.disk(), 'one mine\n\ntwo theirs\n')
+  await e.close()
+})
+test('typing during a slow save is kept', async () => {
+  const e = await open('one\n')
+  await e.page.route('**/api/doc', async (r) => {
+    const res = await r.fetch()
+    await new Promise((f) => setTimeout(f, 700))
+    // Stand in for a server that stores the text slightly differently.
+    await r.fulfill({ response: res, body: (await res.text()).replace('END', 'end') })
+  })
+  await e.at('one'); await e.type(' two END'); await e.keys('Control+s'); await e.page.waitForTimeout(200)
+  await e.page.keyboard.press('Control+Home'); await e.type('new ')
+  await e.page.waitForTimeout(900)
+  assert.match(await e.doc(), /^new one two /)
+  await e.close()
+})
+test('paste from a web page, and a screenshot', async () => {
+  const e = await open('start\n')
+  await e.at('start')
+  await e.page.evaluate(async () => {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob(['<h2>Hi</h2><ul><li>a <b>b</b></li></ul>'], { type: 'text/html' }), 'text/plain': new Blob(['Hi a b'], { type: 'text/plain' }) })])
+  })
+  await e.keys('Control+v')
+  await e.page.waitForFunction(() => window.__mdthis.view.state.doc.toString().includes('**b**'))
+  assert.equal(await e.doc(), 'start\n\n## Hi\n\n- a **b**\n')
+  await e.page.evaluate(async () => {
+    const c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 })
+    c.getContext('2d').fillRect(0, 0, 8, 8)
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await new Promise((r) => c.toBlob(r)) })])
+  })
+  await e.at('start'); await e.keys('Control+v')
+  await e.page.waitForFunction(() => /!\[\]\(images\/readme-/.test(window.__mdthis.view.state.doc.toString()))
+  await e.page.waitForFunction(() => document.querySelector('.md-img img')?.naturalWidth === 8)
+  await e.close()
+})
+test('raw view and back changes nothing', async () => {
+  const text = readFileSync(new URL('../../../testdata/tour.md', import.meta.url), 'utf8')
+  const e = await open(text)
+  await e.keys('Control+/'); await e.page.waitForSelector('.is-raw'); await e.keys('Control+/'); await e.page.waitForSelector('.is-rich')
+  assert.equal(await e.doc(), text.replace(/\r\n/g, '\n'))
+  assert.equal(await e.page.locator('.count').innerText(), 'No changes')
+  await e.close()
+})
+test('toggles fold, and their title can be edited', async () => {
+  const e = await open('<details>\n<summary>More</summary>\n\ninside\n\n</details>\n\nafter\n')
+  await e.page.click('.md-toggle-arrow'); assert.equal(await e.page.locator('text=inside').count(), 0)
+  await e.page.click('.md-toggle-arrow'); assert.equal(await e.page.locator('text=inside').count(), 1)
+  await e.page.fill('.md-toggle-title', 'Less & more')
+  assert.match(await e.doc(), /<summary>Less &amp; more<\/summary>/)
+  await e.close()
+})
+test('formulas and diagrams open for editing', async () => {
+  const e = await open('$$\nx^2\n$$\n\nafter\n')
+  await e.page.waitForSelector('.md-preview .katex'); await e.page.click('.md-preview-body')
+  await e.page.waitForSelector('.md-preview.is-open'); assert.equal(await e.cursor(), 3); await e.keys('End'); await e.type('+1')
+  assert.equal(await e.doc(), '$$\nx^2+1\n$$\n\nafter\n')
+  await e.close()
+})
+
+const names = Object.keys(tests).filter((n) => !only || n.includes(only))
+let failed = 0
+const queue = [...names]
+await Promise.all(Array.from({ length: 5 }, async () => {
+  for (let n; (n = queue.shift()); ) {
+    let timer
+    try {
+      await Promise.race([tests[n](), new Promise((_, no) => { timer = setTimeout(() => no(new Error('took too long')), 25000) })])
+      console.log('ok   ' + n)
+    } catch (err) { failed++; console.log('FAIL ' + n + '\n     ' + String(err.message).split('\n').slice(0, 14).join('\n     ')) } finally { clearTimeout(timer) }
+  }
+}))
+console.log(`${names.length - failed} of ${names.length} passed`)
+await shut(failed ? 1 : 0)
