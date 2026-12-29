@@ -1,0 +1,1058 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ethis — Only what you touch changes</title>
+  <meta name="description" content="A single-file editor launched from the terminal. Only what you touch changes." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316212b'/%3E%3Crect x='7' y='8' width='3.2' height='16' rx='1.6' fill='%239fd6ea'/%3E%3Cpath d='M14 9.5h11M14 16h11M14 22.5h7' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Commit+Mono:wght@400;700&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Schibsted Grotesk"', 'system-ui', 'sans-serif'],
+            mono: ['"Commit Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    }
+  </script>
+  <style>
+    :root {
+      --desk: #f1eee7;
+      --sheet: #ffffff;
+      --inset: #f6f4ef;
+      --ink: #111922;
+      --ink-2: #4b5560;
+      --ink-3: #838b94;
+      --rule: #ddd8ce;
+      --rule-strong: #c7c0b3;
+      --blue: #1a7d9e;
+      --blue-hi: #9fd6ea;
+      --blue-wash: #e6f4f8;
+      --green: #187a52;
+      --green-wash: #e3f4ec;
+      --amber: #a86410;
+      --amber-wash: #fcf1dd;
+      --red: #be3636;
+      --red-wash: #fceaea;
+      --shadow-sheet:
+        0 1px 0 rgba(255,255,255,0.8) inset,
+        0 2px 4px rgba(17,25,34,0.05),
+        0 18px 40px -18px rgba(17,25,34,0.18),
+        0 42px 80px -36px rgba(17,25,34,0.22);
+    }
+    html.dark {
+      --desk: #0b0f14;
+      --sheet: #131a22;
+      --inset: #19222d;
+      --ink: #edf2f6;
+      --ink-2: #9baab8;
+      --ink-3: #637382;
+      --rule: #24303c;
+      --rule-strong: #354556;
+      --blue: #65c2df;
+      --blue-hi: #2f7590;
+      --blue-wash: rgba(101,194,223,0.12);
+      --green: #52c693;
+      --green-wash: rgba(82,198,147,0.13);
+      --amber: #e6a94b;
+      --amber-wash: rgba(230,169,75,0.13);
+      --red: #ee7474;
+      --red-wash: rgba(238,116,116,0.13);
+      --shadow-sheet:
+        0 1px 0 rgba(255,255,255,0.04) inset,
+        0 30px 70px -20px rgba(0,0,0,0.75);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--desk);
+      color: var(--ink);
+      font-family: 'Schibsted Grotesk', system-ui, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 260ms ease, color 260ms ease;
+    }
+
+    /* Subtle paper grain */
+    .grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 60;
+      opacity: 0.032;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* Proofreader margin ruler on far left */
+    .margin-rail {
+      position: fixed;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background: color-mix(in srgb, var(--rule) 65%, transparent);
+      z-index: 50;
+    }
+    .margin-rail-fill {
+      width: 100%;
+      height: 0%;
+      background: var(--blue);
+    }
+
+    .mono { font-family: 'Commit Mono', ui-monospace, monospace; }
+    .sheet {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      box-shadow: var(--shadow-sheet);
+    }
+
+    /* Crop / registration marks on proof sheet */
+    .crop {
+      position: relative;
+    }
+    .crop::before, .crop::after {
+      content: '';
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      pointer-events: none;
+      border-color: var(--rule-strong);
+      border-style: solid;
+    }
+    .crop::before { top: -8px; left: -8px; border-width: 1px 0 0 1px; }
+    .crop::after { bottom: -8px; right: -8px; border-width: 0 1px 1px 0; }
+
+    /* Hero staggered entrance */
+    .enter {
+      opacity: 0;
+      transform: translateY(22px);
+      animation: rise 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .enter-2 { animation-delay: 90ms; }
+    .enter-3 { animation-delay: 180ms; }
+    .enter-4 { animation-delay: 280ms; }
+    @keyframes rise {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Scroll reveal */
+    .rev {
+      opacity: 0;
+      transform: translateY(32px);
+      transition: opacity 720ms cubic-bezier(0.16, 1, 0.3, 1), transform 720ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .rev.in { opacity: 1; transform: translateY(0); }
+
+    /* Proofreader blue pencil highlight on text */
+    .mark-blue {
+      background: linear-gradient(transparent 62%, var(--blue-hi) 62%, var(--blue-hi) 94%, transparent 94%);
+      padding: 0 0.06em;
+    }
+    html.dark .mark-blue {
+      background: linear-gradient(transparent 64%, rgba(101,194,223,0.34) 64%, rgba(101,194,223,0.34) 94%, transparent 94%);
+    }
+
+    /* Checkerboard for SVG preview */
+    .checker {
+      background-color: var(--sheet);
+      background-image:
+        linear-gradient(45deg, var(--inset) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--inset) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--inset) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--inset) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    /* File tabs inside mock window */
+    .mtab {
+      position: relative;
+      color: var(--ink-3);
+      transition: color 140ms ease, background-color 140ms ease;
+    }
+    .mtab:hover { color: var(--ink); }
+    .mtab.on {
+      color: var(--ink);
+      background: var(--sheet);
+    }
+    .mtab.on::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: var(--blue);
+    }
+
+    /* Tactile physical keycap */
+    .keycap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      height: 44px;
+      padding: 0 12px;
+      border-radius: 9px;
+      background: var(--sheet);
+      border: 1px solid var(--rule-strong);
+      box-shadow: 0 4px 0 var(--rule-strong), 0 8px 16px -8px rgba(17,25,34,0.22);
+      font-family: 'Commit Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      transition: transform 90ms ease, box-shadow 90ms ease;
+      cursor: pointer;
+      user-select: none;
+    }
+    .keycap:active, .keycap.pressed {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--rule-strong);
+      background: var(--blue-wash);
+      border-color: var(--blue);
+      color: var(--blue);
+    }
+
+    /* Diff comparison curtain slider */
+    .curtain {
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+    }
+    .curtain-top {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 calc(100% - var(--split, 50%)) 0 0);
+    }
+    .curtain-bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--split, 50%);
+      width: 2px;
+      background: var(--blue);
+      cursor: ew-resize;
+      z-index: 10;
+    }
+    .curtain-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--desk);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.28);
+      font-family: 'Commit Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    /* Syntax tokens */
+    .tk-k { color: var(--blue); font-weight: 700; }
+    .tk-s { color: var(--green); }
+    .tk-c { color: var(--ink-3); font-style: italic; }
+    .tk-t { color: #0f766e; }
+    html.dark .tk-t { color: #67cfc6; }
+
+    /* Caret */
+    .caret {
+      display: inline-block;
+      width: 2.5px;
+      height: 0.96em;
+      background: var(--blue);
+      vertical-align: -0.1em;
+      margin-left: 2px;
+      animation: blink 1.05s steps(2, start) infinite;
+    }
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+    .csv-in:focus { outline: 2px solid var(--blue); outline-offset: -2px; background: var(--sheet); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .enter, .rev { opacity: 1; transform: none; animation: none; transition: none; }
+      .caret { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grain"></div>
+  <div class="margin-rail"><div id="rail-fill" class="margin-rail-fill"></div></div>
+
+  <!-- Minimal fixed header -->
+  <header class="sticky top-0 z-40 border-b backdrop-blur-md" style="border-color: color-mix(in srgb, var(--rule) 75%, transparent); background: color-mix(in srgb, var(--desk) 84%, transparent);">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
+      <a href="#top" class="flex items-center gap-3 text-[17px] font-bold tracking-[-0.02em]">
+        <svg class="h-7 w-7 rounded-[6px] shadow-sm" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#16212b"/>
+          <rect x="7" y="8" width="3.2" height="16" rx="1.6" fill="#9fd6ea"/>
+          <path d="M14 9.5h11M14 16h11M14 22.5h7" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>
+        <span>ethis</span>
+        <span class="hidden mono text-[11px] sm:inline" style="color: var(--ink-3);">v0.1.0</span>
+      </a>
+      <nav class="flex items-center gap-6 text-[14px] font-medium" style="color: var(--ink-2);">
+        <a href="#demo" class="hidden transition hover:text-[var(--ink)] md:inline">Editor</a>
+        <a href="#diff" class="hidden transition hover:text-[var(--ink)] md:inline">Proof</a>
+        <a href="#terminal" class="hidden transition hover:text-[var(--ink)] md:inline">Terminal</a>
+        <a href="#install" class="hidden transition hover:text-[var(--ink)] sm:inline">Install</a>
+        <button id="theme-toggle" type="button" title="Toggle theme (T)" class="grid h-8 w-8 place-items-center rounded-md transition hover:bg-[var(--inset)]" style="color: var(--ink-2); border: 1px solid var(--rule);">
+          <svg id="ic-moon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.3 9.7A5.8 5.8 0 0 1 6.3 2.7a5.8 5.8 0 1 0 7 7Z"/></svg>
+          <svg id="ic-sun" class="hidden" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"/></svg>
+        </button>
+        <a href="https://github.com/hariharen9/ethis" target="_blank" rel="noreferrer noopener" class="rounded-lg px-3.5 py-1.5 text-[13.5px] font-semibold transition hover:opacity-85" style="background: var(--ink); color: var(--desk);">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- HERO: Magazine-cover editorial scale with parallax watermark -->
+  <section id="top" class="relative overflow-x-clip px-6 pt-16 pb-20 md:pt-24 md:pb-28">
+    <!-- Giant parallax typographic watermark -->
+    <div id="hero-wm" aria-hidden="true" class="pointer-events-none select-none absolute -top-6 right-[-3vw] text-[clamp(10rem,24vw,22rem)] font-extrabold leading-none tracking-[-0.06em]" style="color: color-mix(in srgb, var(--ink) 4%, transparent);">
+      ethis
+    </div>
+
+    <div class="relative mx-auto max-w-7xl">
+      <div class="grid items-end gap-10 lg:grid-cols-12">
+        <div class="lg:col-span-8">
+          <div class="enter mono mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] uppercase tracking-[0.14em]" style="color: var(--ink-3);">
+            <span>Single-file editor</span>
+            <span>/</span>
+            <span>Terminal-first</span>
+            <span>/</span>
+            <span>Pure Go</span>
+          </div>
+          <h1 class="enter enter-2 text-[clamp(3.1rem,7.8vw,6.4rem)] font-extrabold leading-[0.94] tracking-[-0.045em]">
+            Open one file.<br />
+            <span class="mark-blue">Touch one line.</span><br />
+            Leave the rest alone.
+          </h1>
+        </div>
+
+        <div class="enter enter-3 lg:col-span-4 lg:pb-3">
+          <p class="text-[17px] leading-[1.58]" style="color: var(--ink-2);">
+            A clean desktop window launched from your shell. Rich where structure helps — Markdown, CSV, env secrets, logs, HTML/SVG — plain raw text underneath. Never an IDE.
+          </p>
+          <div class="mt-6 flex flex-col gap-2.5">
+            <button id="hero-copy" type="button" class="flex items-center justify-between gap-3 rounded-xl px-4 py-3 mono text-[12.5px] transition hover:-translate-y-0.5" style="background: var(--sheet); border: 1px solid var(--rule-strong); box-shadow: 0 6px 18px -12px rgba(17,25,34,0.25);">
+              <span class="truncate"><span style="color: var(--blue);">$</span> go install github.com/hariharen9/ethis@latest</span>
+              <span id="hero-copy-txt" class="shrink-0 font-sans text-[12px] font-semibold" style="color: var(--blue);">Copy</span>
+            </button>
+            <div class="flex items-center justify-between px-1 mono text-[11.5px]" style="color: var(--ink-3);">
+              <span>Win · Mac · Linux</span>
+              <span>Zero CGo · 127.0.0.1 only</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE PROOF SHEET / APP MOCK -->
+      <div id="demo" class="enter enter-4 crop mt-16 md:mt-20 scroll-mt-24">
+        <div id="demo-sheet" class="sheet overflow-hidden rounded-2xl">
+          <!-- Window chrome -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5" style="background: var(--inset); border-bottom: 1px solid var(--rule);">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="flex gap-1.5">
+                <span class="h-2.5 w-2.5 rounded-full" style="background: #ff5f57;"></span>
+                <span class="h-2.5 w-2.5 rounded-full" style="background: #febc2e;"></span>
+                <span class="h-2.5 w-2.5 rounded-full" style="background: #28c840;"></span>
+              </div>
+              <span id="d-folder" class="hidden mono text-[12px] sm:inline" style="color: var(--ink-3);">~/docs</span>
+              <span id="d-name" class="truncate text-[13.5px] font-bold">README.md</span>
+              <span id="d-dot" class="hidden h-2 w-2 rounded-full" style="background: var(--blue);"></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="d-changes" class="hidden rounded px-2 py-0.5 mono text-[11.5px] font-bold sm:inline" style="background: var(--blue-wash); color: var(--blue);">1 change</span>
+              <button id="d-pal-btn" type="button" class="hidden rounded-md px-2 py-1 mono text-[11px] font-bold transition hover:opacity-80 md:inline" style="background: var(--sheet); border: 1px solid var(--rule); color: var(--ink-2);">Ctrl+Shift+P</button>
+              <button id="d-save" type="button" class="rounded-md px-3.5 py-1.5 text-[12.5px] font-bold text-white transition active:scale-95" style="background: var(--blue);">Save and close</button>
+            </div>
+          </div>
+
+          <!-- Switchable real file modes -->
+          <div class="flex overflow-x-auto mono text-[12px]" style="background: var(--inset); border-bottom: 1px solid var(--rule);">
+            <button data-t="md"  class="mtab on shrink-0 border-r px-4 py-2.5" style="border-color: var(--rule);">README.md</button>
+            <button data-t="go"  class="mtab shrink-0 border-r px-4 py-2.5" style="border-color: var(--rule);">main.go</button>
+            <button data-t="csv" class="mtab shrink-0 border-r px-4 py-2.5" style="border-color: var(--rule);">people.csv</button>
+            <button data-t="env" class="mtab shrink-0 border-r px-4 py-2.5" style="border-color: var(--rule);">.env.local</button>
+            <button data-t="log" class="mtab shrink-0 border-r px-4 py-2.5" style="border-color: var(--rule);">app.log</button>
+            <button data-t="svg" class="mtab shrink-0 border-r px-4 py-2.5" style="border-color: var(--rule);">icon.svg</button>
+          </div>
+
+          <!-- Panes -->
+          <div class="min-h-[410px]" style="background: var(--sheet);">
+            <!-- Markdown -->
+            <div data-p="md" class="mpane px-6 py-9 sm:px-14">
+              <div class="mx-auto max-w-2xl space-y-5">
+                <div class="pl-5" style="border-left: 3px solid var(--blue);">
+                  <h2 class="text-[32px] font-bold leading-[1.15] tracking-[-0.03em]">Field Notes<span class="caret"></span></h2>
+                  <p class="mt-2 text-[16px] leading-relaxed" style="color: var(--ink-2);">
+                    You edit the page. <strong style="color: var(--ink);">ethis</strong> edits only the exact bytes behind the words you touched — same bullets, same blank lines, same <code class="rounded px-1.5 py-0.5 mono text-[0.86em]" style="background: var(--inset);">CRLF</code>.
+                  </p>
+                </div>
+                <div class="space-y-2 pl-5 text-[15.5px]" id="md-checks">
+                  <label class="flex cursor-pointer items-center gap-3"><input type="checkbox" checked class="h-4 w-4 accent-[#1a7d9e]" /><span class="line-through" style="color: var(--ink-3);">Byte-identical round-trip when nothing changed</span></label>
+                  <label class="flex cursor-pointer items-center gap-3"><input type="checkbox" checked class="h-4 w-4 accent-[#1a7d9e]" /><span class="line-through" style="color: var(--ink-3);">Live Find counter inside tables and folded toggles</span></label>
+                  <label class="flex cursor-pointer items-center gap-3"><input type="checkbox" class="h-4 w-4 accent-[#1a7d9e]" /><span>Click this box — exactly 1 character flips</span></label>
+                </div>
+                <div class="rounded-lg px-4 py-3 text-[14.5px]" style="background: var(--blue-wash); border-left: 3px solid var(--blue);">
+                  <span class="font-bold uppercase tracking-wider text-[11px]" style="color: var(--blue);">Proofreading mark</span>
+                  <p class="mt-0.5">The non-photo blue line in the margin tracks every modified block. One click in Review reverts any single change.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Go code -->
+            <div data-p="go" class="mpane hidden px-5 py-7 mono text-[13.5px] leading-[1.78] sm:px-8">
+              <div class="overflow-x-auto">
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">1</span><span><span class="tk-k">package</span> main</span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">2</span><span></span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">3</span><span><span class="tk-c">// On-demand highlighting for 100+ languages — zero LSP.</span></span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">4</span><span><span class="tk-k">type</span> <span class="tk-t">Session</span> <span class="tk-k">struct</span> <span class="rounded-[3px] px-0.5" style="background: var(--blue-wash); outline: 1px solid var(--blue);">{</span></span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">5</span><span>    Addr   <span class="tk-t">string</span></span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">6</span><span>    Token  <span class="tk-t">string</span></span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">7</span><span><span class="rounded-[3px] px-0.5" style="background: var(--blue-wash); outline: 1px solid var(--blue);">}</span></span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">8</span><span></span></div>
+                <div class="grid grid-cols-[44px_1fr] rounded" style="background: var(--inset);"><span class="select-none pr-4 text-right font-bold">9</span><span><span class="tk-k">func</span> (s *<span class="tk-t">Session</span>) Listen() <span class="tk-t">error</span> {</span></div>
+                <div class="grid grid-cols-[44px_1fr]" style="border-left: 3px solid var(--blue);"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">10</span><span>    <span class="tk-k">return</span> serve(<span class="tk-s">"127.0.0.1:0"</span>, s.Token)</span></div>
+                <div class="grid grid-cols-[44px_1fr]"><span class="select-none pr-4 text-right" style="color: var(--ink-3);">11</span><span>}</span></div>
+              </div>
+            </div>
+
+            <!-- CSV -->
+            <div data-p="csv" class="mpane hidden px-5 py-7 sm:px-8">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-[13px]" style="color: var(--ink-2);">
+                <span>Edit any cell directly — watch only that row appear in the diff below.</span>
+                <span class="mono text-[11.5px]" style="color: var(--ink-3);">RFC-4180 · quotes preserved</span>
+              </div>
+              <div class="overflow-x-auto rounded-lg" style="border: 1px solid var(--rule);">
+                <table class="w-full border-collapse mono text-[13px]" id="csv-tbl">
+                  <thead style="background: var(--inset);">
+                    <tr style="border-bottom: 1px solid var(--rule);">
+                      <th class="w-10 px-3 py-2 text-right font-normal" style="color: var(--ink-3);">#</th>
+                      <th class="px-3 py-2 text-left font-bold">name</th>
+                      <th class="px-3 py-2 text-left font-bold">role</th>
+                      <th class="px-3 py-2 text-left font-bold">city</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr data-r="1" style="border-bottom: 1px solid var(--rule);">
+                      <td class="px-3 py-2 text-right" style="color: var(--ink-3); background: var(--inset);">2</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">"Ada, L."</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">pioneer</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">London</td>
+                    </tr>
+                    <tr data-r="2" style="border-bottom: 1px solid var(--rule);">
+                      <td class="px-3 py-2 text-right" style="color: var(--ink-3); background: var(--inset);">3</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">Grace</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">compiler</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">"New York"</td>
+                    </tr>
+                    <tr data-r="3">
+                      <td class="px-3 py-2 text-right" style="color: var(--ink-3); background: var(--inset);">4</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">Linus</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">kernel</td>
+                      <td contenteditable="true" class="csv-in px-3 py-2">Portland</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <pre id="csv-diff" class="mt-4 overflow-x-auto rounded-lg p-4 mono text-[12.5px]" style="background: var(--inset); border: 1px solid var(--rule); color: var(--ink-3);">Click a cell above to see the minimal row diff.</pre>
+            </div>
+
+            <!-- .env -->
+            <div data-p="env" class="mpane hidden px-5 py-7 sm:px-8">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <span style="color: var(--amber); font-weight: 600;">3 secret keys masked by default — safe for screen-sharing.</span>
+                <button id="env-all" type="button" class="rounded-md px-3 py-1 text-[12px] font-bold transition hover:opacity-80" style="background: var(--inset); border: 1px solid var(--rule);">Reveal all</button>
+              </div>
+              <div class="overflow-hidden rounded-lg" style="border: 1px solid var(--rule);">
+                <table class="w-full mono text-[13px]">
+                  <tbody>
+                    <tr style="border-bottom: 1px solid var(--rule);"><td class="w-48 px-4 py-3 font-bold">PORT</td><td class="px-4 py-3">3000</td><td class="w-24 px-3"></td></tr>
+                    <tr style="border-bottom: 1px solid var(--rule);"><td class="px-4 py-3 font-bold">NODE_ENV</td><td class="px-4 py-3">production</td><td class="px-3"></td></tr>
+                    <tr style="border-bottom: 1px solid var(--rule);">
+                      <td class="px-4 py-3 font-bold">API_KEY</td>
+                      <td class="env-val px-4 py-3 tracking-widest" data-v="sk-live-9f8a4c2d1e0b" style="color: var(--ink-3);">••••••••••••</td>
+                      <td class="px-3 text-right"><button type="button" class="env-btn rounded px-2.5 py-1 font-sans text-[11.5px] font-semibold" style="background: var(--inset); border: 1px solid var(--rule);">Show</button></td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid var(--rule);">
+                      <td class="px-4 py-3 font-bold">DB_PASSWORD</td>
+                      <td class="env-val px-4 py-3 tracking-widest" data-v="c0rrect-h0rse-b4ttery" style="color: var(--ink-3);">••••••••••••</td>
+                      <td class="px-3 text-right"><button type="button" class="env-btn rounded px-2.5 py-1 font-sans text-[11.5px] font-semibold" style="background: var(--inset); border: 1px solid var(--rule);">Show</button></td>
+                    </tr>
+                    <tr>
+                      <td class="px-4 py-3 font-bold">SESSION_SECRET</td>
+                      <td class="env-val px-4 py-3 tracking-widest" data-v="whsec_ethis_010_xyz" style="color: var(--ink-3);">••••••••••••</td>
+                      <td class="px-3 text-right"><button type="button" class="env-btn rounded px-2.5 py-1 font-sans text-[11.5px] font-semibold" style="background: var(--inset); border: 1px solid var(--rule);">Show</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Log -->
+            <div data-p="log" class="mpane hidden">
+              <div class="flex flex-wrap items-center gap-2 px-5 py-3 mono text-[12px]" style="border-bottom: 1px solid var(--rule); background: var(--inset);">
+                <button data-lv="ALL" class="lv-btn rounded-md px-3 py-1 font-bold" style="background: var(--ink); color: var(--desk);">All 6</button>
+                <button data-lv="ERROR" class="lv-btn rounded-md px-3 py-1 font-bold" style="background: var(--sheet); color: var(--red); border: 1px solid var(--rule);">ERR 2</button>
+                <button data-lv="WARN" class="lv-btn rounded-md px-3 py-1 font-bold" style="background: var(--sheet); color: var(--amber); border: 1px solid var(--rule);">WARN 1</button>
+                <button data-lv="INFO" class="lv-btn rounded-md px-3 py-1 font-bold" style="background: var(--sheet); color: var(--blue); border: 1px solid var(--rule);">INFO 3</button>
+                <span class="ml-auto font-sans text-[12px]" style="color: var(--ink-3);">View-only filter — file stays untouched</span>
+              </div>
+              <div id="log-rows" class="divide-y mono text-[13px]" style="border-color: var(--rule);">
+                <div data-lv="INFO" class="flex gap-4 px-5 py-2.5"><span style="color: var(--ink-3);">21:14:01Z</span><span class="font-bold" style="color: var(--blue);">INFO </span><span>listening on http://127.0.0.1:51842/s/a91f...</span></div>
+                <div data-lv="INFO" class="flex gap-4 px-5 py-2.5"><span style="color: var(--ink-3);">21:14:02Z</span><span class="font-bold" style="color: var(--blue);">INFO </span><span>opened README.md (UTF-8, CRLF, 48 lines)</span></div>
+                <div data-lv="WARN" class="flex gap-4 px-5 py-2.5" style="background: var(--amber-wash);"><span style="color: var(--ink-3);">21:14:09Z</span><span class="font-bold" style="color: var(--amber);">WARN </span><span>external disk change detected — prompting merge</span></div>
+                <div data-lv="ERROR" class="flex gap-4 px-5 py-2.5" style="background: var(--red-wash);"><span style="color: var(--ink-3);">21:14:12Z</span><span class="font-bold" style="color: var(--red);">ERROR</span><span>refused binary file: invalid UTF-8 at byte 128</span></div>
+                <div data-lv="INFO" class="flex gap-4 px-5 py-2.5"><span style="color: var(--ink-3);">21:14:18Z</span><span class="font-bold" style="color: var(--blue);">INFO </span><span>saved README.md (+1 -1 lines, BOM intact)</span></div>
+                <div data-lv="ERROR" class="flex gap-4 px-5 py-2.5" style="background: var(--red-wash);"><span style="color: var(--ink-3);">21:14:21Z</span><span class="font-bold" style="color: var(--red);">ERROR</span><span>gh: pull request #42 requires auth login</span></div>
+              </div>
+            </div>
+
+            <!-- SVG -->
+            <div data-p="svg" class="mpane hidden">
+              <div class="flex items-center justify-between px-5 py-2.5 mono text-[12px]" style="border-bottom: 1px solid var(--rule); color: var(--ink-3); background: var(--inset);">
+                <span>sandbox="" · scripts stripped by DOMPurify</span>
+                <button id="svg-btn" type="button" class="rounded-md px-3 py-1 font-sans font-bold" style="background: var(--sheet); color: var(--ink); border: 1px solid var(--rule);">Source</button>
+              </div>
+              <div id="svg-prev" class="checker grid min-h-[350px] place-items-center p-8">
+                <svg width="176" height="176" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" class="rounded-[38px] shadow-2xl transition duration-300 hover:scale-105 hover:-rotate-2">
+                  <rect width="32" height="32" rx="7" fill="#16212b"/>
+                  <rect x="7" y="8" width="3.2" height="16" rx="1.6" fill="#9fd6ea"/>
+                  <path d="M14 9.5h11M14 16h11M14 22.5h7" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <pre id="svg-src" class="hidden min-h-[350px] overflow-x-auto p-8 mono text-[13px] leading-relaxed" style="color: var(--ink-2);">&lt;<span class="tk-k">svg</span> xmlns=<span class="tk-s">"http://www.w3.org/2000/svg"</span> viewBox=<span class="tk-s">"0 0 32 32"</span>&gt;
+  &lt;<span class="tk-k">rect</span> width=<span class="tk-s">"32"</span> height=<span class="tk-s">"32"</span> rx=<span class="tk-s">"7"</span> fill=<span class="tk-s">"#16212b"</span> /&gt;
+  &lt;<span class="tk-k">rect</span> x=<span class="tk-s">"7"</span> y=<span class="tk-s">"8"</span> width=<span class="tk-s">"3.2"</span> height=<span class="tk-s">"16"</span> rx=<span class="tk-s">"1.6"</span> fill=<span class="tk-s">"#9fd6ea"</span> /&gt;
+  &lt;<span class="tk-k">path</span> d=<span class="tk-s">"M14 9.5h11M14 16h11M14 22.5h7"</span> stroke=<span class="tk-s">"#fff"</span> stroke-width=<span class="tk-s">"2.6"</span> stroke-linecap=<span class="tk-s">"round"</span> /&gt;
+&lt;/<span class="tk-k">svg</span>&gt;</pre>
+            </div>
+          </div>
+
+          <!-- Status bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 mono text-[11.5px]" style="background: var(--inset); border-top: 1px solid var(--rule); color: var(--ink-3);">
+            <span id="d-status">127.0.0.1 · private token</span>
+            <div class="flex items-center gap-2">
+              <span class="rounded px-2 py-0.5" style="background: var(--sheet); color: var(--ink-2);">Ln 1, Col 1</span>
+              <span id="d-eol" class="rounded px-2 py-0.5" style="background: var(--sheet); color: var(--ink-2);">CRLF</span>
+              <span class="rounded px-2 py-0.5" style="background: var(--sheet); color: var(--ink-2);">BOM</span>
+              <span class="rounded px-2 py-0.5" style="background: var(--sheet);">UTF-8</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 01: INTERACTIVE DRAG-TO-COMPARE DIFF CURTAIN -->
+  <section id="diff" class="px-6 py-24 md:py-32 scroll-mt-20">
+    <div class="mx-auto max-w-7xl">
+      <div class="rev grid items-end gap-8 md:grid-cols-12">
+        <div class="md:col-span-7">
+          <div class="mono text-[12px] font-bold tracking-[0.14em]" style="color: var(--blue);">01 / THE PROOF</div>
+          <h2 class="mt-3 text-[clamp(2.2rem,5vw,4rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
+            Drag the line.<br />See what other editors break.
+          </h2>
+        </div>
+        <p class="text-[16.5px] leading-relaxed md:col-span-5" style="color: var(--ink-2);">
+          Most rich editors convert your file into a tree and write the whole thing back out. <strong style="color: var(--ink);">ethis keeps raw text as the document</strong>, so a one-word fix stays a one-line diff.
+        </p>
+      </div>
+
+      <div id="curtain" class="rev curtain sheet mt-12 rounded-2xl mono text-[13.5px] leading-[1.9] sm:text-[14.5px]" style="--split: 52%;">
+        <!-- Underlying right layer: ethis -->
+        <div class="p-6 sm:p-10" style="background: var(--sheet);">
+          <div class="mb-5 flex items-center justify-between">
+            <span class="font-sans text-[13px] font-bold uppercase tracking-widest" style="color: var(--blue);">After saving with ethis</span>
+            <span class="rounded-full px-3 py-0.5 text-[12px] font-bold" style="background: var(--green-wash); color: var(--green);">+1 −1 line</span>
+          </div>
+          <div class="overflow-x-auto space-y-0.5">
+            <div style="color: var(--ink-3);">  * Keep original asterisk bullets</div>
+            <div style="color: var(--ink-3);">  "Ada, L.",London,1843\r\n</div>
+            <div style="color: var(--ink-3);">  PORT    = 3000  # keep aligned</div>
+            <div style="color: var(--ink-3);">  &lt;details&gt;&lt;summary&gt;Notes&lt;/summary&gt;</div>
+            <div class="rounded px-2" style="background: var(--red-wash); color: var(--red);">- Ship the fix befor Friday</div>
+            <div class="rounded px-2" style="background: var(--green-wash); color: var(--green);">+ Ship the fix before Friday</div>
+          </div>
+        </div>
+
+        <!-- Clipped left layer: typical editor -->
+        <div class="curtain-top p-6 sm:p-10" style="background: #1a1f26; color: #c7d1db;">
+          <div class="mb-5 flex items-center justify-between">
+            <span class="font-sans text-[13px] font-bold uppercase tracking-widest text-[#ee7474]">Typical rich editor</span>
+            <span class="rounded-full bg-[#ee7474]/15 px-3 py-0.5 text-[12px] font-bold text-[#ee7474]">+10 −10 lines</span>
+          </div>
+          <div class="overflow-x-auto space-y-0.5">
+            <div class="rounded bg-[#ee7474]/15 px-2 text-[#ee7474]">- * Keep original asterisk bullets</div>
+            <div class="rounded bg-[#52c693]/15 px-2 text-[#52c693]">+ - Keep original asterisk bullets</div>
+            <div class="rounded bg-[#ee7474]/15 px-2 text-[#ee7474]">- "Ada, L.",London,1843\r\n</div>
+            <div class="rounded bg-[#52c693]/15 px-2 text-[#52c693]">+ Ada\, L.,London,1843\n</div>
+            <div class="rounded bg-[#ee7474]/15 px-2 text-[#ee7474]">- PORT    = 3000  # keep aligned</div>
+            <div class="rounded bg-[#52c693]/15 px-2 text-[#52c693]">+ PORT=3000</div>
+          </div>
+        </div>
+
+        <div class="curtain-bar"><div class="curtain-knob">↔</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02: FULL-BLEED DARK TERMINAL BAND -->
+  <section id="terminal" class="relative overflow-hidden py-24 md:py-32 scroll-mt-16" style="background: #0d131a; color: #ebf1f6;">
+    <div id="term-wm" aria-hidden="true" class="pointer-events-none select-none absolute bottom-[-2rem] left-[-1vw] mono text-[clamp(6rem,18vw,16rem)] font-bold leading-none tracking-[-0.06em] text-white/[0.03]">
+      $ ethis
+    </div>
+
+    <div class="relative mx-auto max-w-7xl px-6">
+      <div class="grid items-center gap-12 lg:grid-cols-12">
+        <div class="rev lg:col-span-5">
+          <div class="mono text-[12px] font-bold tracking-[0.14em] text-[#65c2df]">02 / TERMINAL FIRST</div>
+          <h2 class="mt-3 text-[clamp(2.2rem,4.5vw,3.5rem)] font-extrabold leading-[1.04] tracking-[-0.04em]">
+            Plays nice with git, gh, pipes, and agents.
+          </h2>
+          <p class="mt-5 text-[16px] leading-relaxed text-[#95a6b7]">
+            It waits until you close the window. Messages go to <span class="mono text-[#edf2f6]">stderr</span>, diffs and piped text go to <span class="mono text-[#edf2f6]">stdout</span>. Exit codes mean what you expect: <span class="mono text-[#52c693]">0</span> saved, <span class="mono text-[#e6a94b]">1</span> unsaved, <span class="mono text-[#ee7474]">2</span> error.
+          </p>
+          <div class="mt-7 flex flex-wrap gap-2 mono text-[12px]">
+            <button data-c="code" class="cbtn rounded-lg border px-3 py-1.5 font-bold transition">main.go:42</button>
+            <button data-c="read" class="cbtn rounded-lg border px-3 py-1.5 font-bold transition">--read .env</button>
+            <button data-c="pr" class="cbtn rounded-lg border px-3 py-1.5 font-bold transition">pr 42 --diff</button>
+            <button data-c="about" class="cbtn rounded-lg border px-3 py-1.5 font-bold transition">about</button>
+          </div>
+        </div>
+
+        <div class="rev lg:col-span-7">
+          <div class="overflow-hidden rounded-2xl border border-[#243240] bg-[#080c10] p-6 sm:p-8 shadow-2xl">
+            <div class="mb-5 flex items-center justify-between">
+              <div class="flex gap-1.5">
+                <span class="h-2.5 w-2.5 rounded-full bg-[#ff5f57]"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-[#febc2e]"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-[#28c840]"></span>
+              </div>
+              <span class="mono text-[11px] text-[#5e7184]">Replay output ↻</span>
+            </div>
+            <pre id="term-screen" class="min-h-[210px] overflow-x-auto mono text-[13px] leading-[1.78] sm:text-[13.5px]"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03: TACTILE KEYBOARD + CRAFT -->
+  <section class="px-6 py-24 md:py-32">
+    <div class="mx-auto max-w-7xl">
+      <div class="rev grid gap-12 lg:grid-cols-12 lg:items-start">
+        <div class="lg:col-span-5">
+          <div class="mono text-[12px] font-bold tracking-[0.14em]" style="color: var(--blue);">03 / FAST HANDS</div>
+          <h2 class="mt-3 text-[clamp(2rem,4vw,3.1rem)] font-extrabold leading-[1.06] tracking-[-0.035em]">
+            No ribbons.<br />Just sharp keys.
+          </h2>
+          <p class="mt-4 text-[16px] leading-relaxed" style="color: var(--ink-2);">
+            Press a keycap below (or on your keyboard) to inspect what it runs. Nothing hides behind five nested menus.
+          </p>
+          <div class="mt-8 flex flex-wrap gap-3">
+            <button data-k="pal" class="keycap">Ctrl+Shift+P</button>
+            <button data-k="find" class="keycap">Ctrl+F</button>
+            <button data-k="goto" class="keycap">Ctrl+G</button>
+            <button data-k="wrap" class="keycap">Alt+Z</button>
+            <button data-k="raw" class="keycap">Ctrl+/</button>
+          </div>
+          <div id="key-desc" class="mt-5 rounded-xl px-4 py-3.5 text-[14.5px]" style="background: var(--sheet); border: 1px solid var(--rule); color: var(--ink-2);">
+            <strong style="color: var(--ink);">Ctrl+Shift+P</strong> — Open the command palette: Format JSON, trim whitespace, toggle invisibles, convert LF ↔ CRLF, copy path, export.
+          </div>
+        </div>
+
+        <div class="rev lg:col-span-7 grid gap-px overflow-hidden rounded-2xl sm:grid-cols-2" style="background: var(--rule); border: 1px solid var(--rule);">
+          <div class="p-7" style="background: var(--sheet);">
+            <div class="mono text-[12px] font-bold" style="color: var(--amber);">3 / 14 · No matches</div>
+            <h3 class="mt-2 text-[19px] font-bold">Find counter everywhere</h3>
+            <p class="mt-1.5 text-[14.5px]" style="color: var(--ink-2);">Counts every match live, highlights inside rendered Markdown tables, and opens folded toggles when a hit is inside.</p>
+          </div>
+          <div class="p-7" style="background: var(--sheet);">
+            <div class="mono text-[12px] font-bold" style="color: var(--blue);">REVIEW · UNDO 1</div>
+            <h3 class="mt-2 text-[19px] font-bold">Syntax-aware diff cards</h3>
+            <p class="mt-1.5 text-[14.5px]" style="color: var(--ink-2);">Markdown diffs render as pages; code diffs render with real syntax highlighting. Revert any one hunk in place.</p>
+          </div>
+          <div class="p-7" style="background: var(--sheet);">
+            <div class="mono text-[12px] font-bold" style="color: var(--green);">ZERO LSP</div>
+            <h3 class="mt-2 text-[19px] font-bold">Instant file outline</h3>
+            <p class="mt-1.5 text-[14.5px]" style="color: var(--ink-2);">Jump to headings, Go funcs, TS exports, Python classes, Rust fns, TOML sections, and top-level JSON/YAML keys.</p>
+          </div>
+          <div class="p-7" style="background: var(--sheet);">
+            <div class="mono text-[12px] font-bold" style="color: var(--ink-3);">127.0.0.1:0</div>
+            <h3 class="mt-2 text-[19px] font-bold">Local, private, safe</h3>
+            <p class="mt-1.5 text-[14.5px]" style="color: var(--ink-2);">Random session token, Host/Origin checks, strict CSP, external-change conflict prompt, and unsaved recovery copies.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04: INSTALL -->
+  <section id="install" class="px-6 pb-28 pt-10 scroll-mt-20">
+    <div class="rev mx-auto max-w-4xl">
+      <div class="sheet crop rounded-2xl p-8 sm:p-12">
+        <div class="mono text-[12px] font-bold tracking-[0.14em]" style="color: var(--blue);">04 / GET IT</div>
+        <h2 class="mt-2 text-[clamp(2rem,4.5vw,3.4rem)] font-extrabold tracking-[-0.04em]">One command. No Electron.</h2>
+        <p class="mt-3 max-w-xl text-[16px]" style="color: var(--ink-2);">Runs on Windows, macOS, and Linux. Uses your installed Chrome, Edge, Brave, Chromium, or Vivaldi in app-window mode.</p>
+
+        <div class="mt-8 overflow-hidden rounded-xl" style="border: 1px solid var(--rule);">
+          <div class="flex mono text-[12px]" style="background: var(--inset); border-bottom: 1px solid var(--rule);">
+            <button data-i="go" class="ibtn px-4 py-2.5 font-bold">Go</button>
+            <button data-i="git" class="ibtn px-4 py-2.5 font-bold">Git</button>
+            <button data-i="gh" class="ibtn px-4 py-2.5 font-bold">GitHub CLI</button>
+            <button data-i="src" class="ibtn px-4 py-2.5 font-bold">Build</button>
+          </div>
+          <div class="flex items-center justify-between gap-4 p-5" style="background: var(--sheet);">
+            <code id="icmd" class="overflow-x-auto mono text-[14px]">go install github.com/hariharen9/ethis@latest</code>
+            <button id="icopy" type="button" class="shrink-0 rounded-lg px-4 py-2 text-[13px] font-bold text-white transition active:scale-95" style="background: var(--ink); color: var(--desk);">Copy</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="px-6 pb-14 pt-8" style="border-top: 1px solid var(--rule);">
+    <div class="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 text-[14px] sm:flex-row sm:items-center" style="color: var(--ink-3);">
+      <div class="flex items-center gap-2.5">
+        <svg class="h-5 w-5 rounded-[4px]" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#16212b"/>
+          <rect x="7" y="8" width="3.2" height="16" rx="1.6" fill="#9fd6ea"/>
+          <path d="M14 9.5h11M14 16h11M14 22.5h7" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>
+        <span class="font-bold" style="color: var(--ink);">ethis</span>
+        <span>· MIT License · Created by</span>
+        <a href="https://hariharen.space" target="_blank" rel="noreferrer noopener" class="font-semibold underline decoration-[#9fd6ea] decoration-2 underline-offset-4 transition hover:text-[var(--blue)]" style="color: var(--ink);">Hariharen</a>
+      </div>
+      <div class="flex items-center gap-5 mono text-[12px]">
+        <a href="https://github.com/hariharen9/ethis" target="_blank" rel="noreferrer noopener" class="hover:text-[var(--ink)]">github.com/hariharen9/ethis</a>
+        <span>T theme</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Mock Command Palette -->
+  <div id="pal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/40 px-4 pt-[14vh] backdrop-blur-[2px]">
+    <div class="sheet w-full max-w-md overflow-hidden rounded-xl">
+      <div class="flex items-center gap-2 px-4 py-3" style="border-bottom: 1px solid var(--rule);">
+        <input id="pal-in" type="text" placeholder="Type a command…" class="w-full bg-transparent text-[14.5px] outline-none" />
+        <kbd class="rounded px-1.5 py-0.5 mono text-[11px]" style="background: var(--inset); color: var(--ink-3);">Esc</kbd>
+      </div>
+      <div id="pal-list" class="p-1.5 text-[14px]"></div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Theme ----------
+    const root = document.documentElement
+    const sun = document.getElementById('ic-sun')
+    const moon = document.getElementById('ic-moon')
+    const syncIc = () => {
+      const d = root.classList.contains('dark')
+      sun.classList.toggle('hidden', !d)
+      moon.classList.toggle('hidden', d)
+    }
+    const saved = localStorage.getItem('ethis-site-v3-theme')
+    if (saved === 'dark' || (!saved && matchMedia('(prefers-color-scheme: dark)').matches)) root.classList.add('dark')
+    syncIc()
+    const toggleTheme = () => {
+      root.classList.toggle('dark')
+      localStorage.setItem('ethis-site-v3-theme', root.classList.contains('dark') ? 'dark' : 'light')
+      syncIc()
+    }
+    document.getElementById('theme-toggle').onclick = toggleTheme
+
+    // ---------- Scroll reveal & subtle parallax ----------
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) e.target.classList.add('in') })
+    }, { threshold: 0.12 })
+    document.querySelectorAll('.rev').forEach((el) => io.observe(el))
+
+    const rail = document.getElementById('rail-fill')
+    const hwm = document.getElementById('hero-wm')
+    const twm = document.getElementById('term-wm')
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const onScroll = () => {
+      const y = scrollY
+      const max = Math.max(1, document.documentElement.scrollHeight - innerHeight)
+      rail.style.height = `${(y / max) * 100}%`
+      if (!reduced) {
+        hwm.style.transform = `translate3d(0, ${y * 0.22}px, 0)`
+        twm.style.transform = `translate3d(${(y - 1400) * 0.06}px, 0, 0)`
+      }
+    }
+    addEventListener('scroll', onScroll, { passive: true })
+    onScroll()
+
+    // ---------- Copy ----------
+    const copy = (txt, el, orig) => {
+      navigator.clipboard?.writeText(txt).catch(() => {})
+      el.textContent = 'Copied!'
+      setTimeout(() => (el.textContent = orig), 1400)
+    }
+    document.getElementById('hero-copy').onclick = () => copy('go install github.com/hariharen9/ethis@latest', document.getElementById('hero-copy-txt'), 'Copy')
+
+    // ---------- Demo tabs ----------
+    const meta = {
+      md:  { name: 'README.md',  folder: '~/docs',           eol: 'CRLF', ch: '1 change', st: '127.0.0.1 · private token' },
+      go:  { name: 'main.go',    folder: '~/projects/ethis', eol: 'LF',   ch: '1 change', st: 'Go · Ctrl+G jumps to line' },
+      csv: { name: 'people.csv', folder: '~/data',           eol: 'CRLF', ch: '',         st: 'Table mode · minimal row edits' },
+      env: { name: '.env.local', folder: '~/projects/app',   eol: 'LF',   ch: '',         st: '3 secret keys masked' },
+      log: { name: 'app.log',    folder: '/var/log',         eol: 'LF',   ch: '',         st: 'Filter never edits the file' },
+      svg: { name: 'icon.svg',   folder: '~/ui/public',      eol: 'LF',   ch: '',         st: 'Sandboxed preview' },
+    }
+    const setTab = (k) => {
+      document.querySelectorAll('.mtab').forEach((b) => b.classList.toggle('on', b.dataset.t === k))
+      document.querySelectorAll('.mpane').forEach((p) => p.classList.toggle('hidden', p.dataset.p !== k))
+      const m = meta[k]
+      document.getElementById('d-name').textContent = m.name
+      document.getElementById('d-folder').textContent = m.folder
+      document.getElementById('d-eol').textContent = m.eol
+      document.getElementById('d-status').textContent = m.st
+      const ch = document.getElementById('d-changes')
+      ch.textContent = m.ch
+      ch.classList.toggle('hidden', !m.ch)
+      document.getElementById('d-dot').classList.toggle('hidden', !m.ch)
+    }
+    document.querySelectorAll('.mtab').forEach((b) => (b.onclick = () => setTab(b.dataset.t)))
+
+    document.getElementById('d-save').onclick = () => {
+      document.getElementById('d-status').textContent = 'Saved — untouched bytes preserved'
+      document.getElementById('d-dot').classList.add('hidden')
+    }
+
+    // Markdown checkboxes
+    document.querySelectorAll('#md-checks input').forEach((cb) => {
+      cb.onchange = () => {
+        const s = cb.nextElementSibling
+        s.classList.toggle('line-through', cb.checked)
+        s.style.color = cb.checked ? 'var(--ink-3)' : 'var(--ink)'
+        document.getElementById('d-dot').classList.remove('hidden')
+        document.getElementById('d-status').textContent = 'Toggled checkbox — 1 character changed'
+      }
+    })
+
+    // CSV live diff
+    const csvBase = { 1: ['"Ada, L."', 'pioneer', 'London'], 2: ['Grace', 'compiler', '"New York"'], 3: ['Linus', 'kernel', 'Portland'] }
+    document.querySelectorAll('#csv-tbl td.csv-in').forEach((td) => {
+      td.oninput = () => {
+        const lines = []
+        document.querySelectorAll('#csv-tbl tbody tr').forEach((tr) => {
+          const old = csvBase[tr.dataset.r]
+          const now = [...tr.querySelectorAll('td.csv-in')].map((c) => c.textContent.trim())
+          if (now.join(',') !== old.join(',')) {
+            lines.push(`<span style="color:var(--red)">- ${old.join(',')}</span>\n<span style="color:var(--green)">+ ${now.join(',')}</span>`)
+          }
+        })
+        document.getElementById('csv-diff').innerHTML = lines.length ? lines.join('\n') : 'Click a cell above to see the minimal row diff.'
+        document.getElementById('d-dot').classList.toggle('hidden', !lines.length)
+      }
+    })
+
+    // Env mask/reveal
+    let allShown = false
+    document.querySelectorAll('.env-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const cell = btn.closest('tr').querySelector('.env-val')
+        const shown = cell.textContent !== '••••••••••••'
+        cell.textContent = shown ? '••••••••••••' : cell.dataset.v
+        cell.classList.toggle('tracking-widest', shown)
+        cell.style.color = shown ? 'var(--ink-3)' : 'var(--ink)'
+        btn.textContent = shown ? 'Show' : 'Hide'
+      }
+    })
+    document.getElementById('env-all').onclick = (e) => {
+      allShown = !allShown
+      e.target.textContent = allShown ? 'Mask all' : 'Reveal all'
+      document.querySelectorAll('.env-btn').forEach((btn) => {
+        const cell = btn.closest('tr').querySelector('.env-val')
+        cell.textContent = allShown ? cell.dataset.v : '••••••••••••'
+        cell.classList.toggle('tracking-widest', !allShown)
+        cell.style.color = allShown ? 'var(--ink)' : 'var(--ink-3)'
+        btn.textContent = allShown ? 'Hide' : 'Show'
+      })
+    }
+
+    // Log filter
+    document.querySelectorAll('.lv-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const lv = btn.dataset.lv
+        document.querySelectorAll('.lv-btn').forEach((b) => {
+          const on = b === btn
+          b.style.background = on ? 'var(--ink)' : 'var(--sheet)'
+          b.style.color = on ? 'var(--desk)' : b.dataset.lv === 'ERROR' ? 'var(--red)' : b.dataset.lv === 'WARN' ? 'var(--amber)' : b.dataset.lv === 'INFO' ? 'var(--blue)' : 'var(--ink)'
+        })
+        document.querySelectorAll('#log-rows > div').forEach((r) => r.classList.toggle('hidden', lv !== 'ALL' && r.dataset.lv !== lv))
+      }
+    })
+
+    // SVG preview/source
+    let svgSrc = false
+    document.getElementById('svg-btn').onclick = (e) => {
+      svgSrc = !svgSrc
+      document.getElementById('svg-prev').classList.toggle('hidden', svgSrc)
+      document.getElementById('svg-src').classList.toggle('hidden', !svgSrc)
+      e.target.textContent = svgSrc ? 'Preview' : 'Source'
+    }
+
+    // ---------- Diff Curtain Slider ----------
+    const curtain = document.getElementById('curtain')
+    let dragging = false
+    const moveSplit = (x) => {
+      const r = curtain.getBoundingClientRect()
+      const pct = Math.min(94, Math.max(6, ((x - r.left) / r.width) * 100))
+      curtain.style.setProperty('--split', `${pct}%`)
+    }
+    curtain.addEventListener('pointerdown', (e) => { dragging = true; curtain.setPointerCapture(e.pointerId); moveSplit(e.clientX) })
+    curtain.addEventListener('pointermove', (e) => { if (dragging) moveSplit(e.clientX) })
+    curtain.addEventListener('pointerup', () => { dragging = false })
+
+    // ---------- Terminal Output Playback ----------
+    const cliSamples = {
+      code: [
+        '<span style="color:#5e7184">$</span> ethis main.go:42',
+        '<span style="color:#5e7184">╭</span> <span style="color:#65c2df;font-weight:700">ethis</span> <span style="color:#5e7184">·</span> <b>main.go</b>  <span style="color:#5e7184">~/projects/ethis</span>',
+        '<span style="color:#5e7184">╰</span> <span style="color:#5e7184">Waiting for editor · Ctrl+C to cancel</span>',
+        '<span style="color:#52c693;font-weight:700">✓</span>  <b>Saved</b>  main.go   <span style="color:#52c693">+4</span> <span style="color:#ee7474">-2</span>  <span style="color:#5e7184">9s</span>',
+      ],
+      read: [
+        '<span style="color:#5e7184">$</span> ethis --read .env.production',
+        '<span style="color:#5e7184">╭</span> <span style="color:#65c2df;font-weight:700">ethis</span> <span style="color:#5e7184">·</span> <b>.env.production</b>  <span style="color:#5e7184">~/srv</span>  <span style="color:#e6a94b">[read-only]</span>',
+        '<span style="color:#5e7184">╰</span> <span style="color:#5e7184">Read-only · Close the window to return</span>',
+        '<span style="color:#5e7184;font-weight:700">·</span>  <span style="color:#5e7184">Closed  .env.production · 14s</span>',
+      ],
+      pr: [
+        '<span style="color:#5e7184">$</span> ethis pr 42 --diff',
+        '<span style="color:#5e7184">╭</span> <span style="color:#65c2df;font-weight:700">ethis</span> <span style="color:#5e7184">·</span> <b>PR #42 · Refine CLI output</b>  <span style="color:#5e7184">hariharen9/ethis</span>',
+        '<span style="color:#5e7184">╰</span> <span style="color:#5e7184">Waiting for editor · Ctrl+C to cancel</span>',
+        '<span style="color:#5e7184">--- a/pr-42.md\n+++ b/pr-42.md\n@@ -1,2 +1,2 @@</span>',
+        '<span style="color:#ee7474">-Quick note</span>\n<span style="color:#52c693">+Updated note</span>',
+        '<span style="color:#52c693;font-weight:700">✓</span>  <b>Saved</b>  Refine CLI output   <span style="color:#52c693">+1</span> <span style="color:#ee7474">-1</span>  <span style="color:#5e7184">6s</span>',
+      ],
+      about: [
+        '<span style="color:#5e7184">$</span> ethis about',
+        '<span style="color:#5e7184">╭</span> <span style="color:#65c2df;font-weight:700">ethis</span> <span style="color:#5e7184">v0.1.0</span>',
+        '<span style="color:#5e7184">│</span> Edit any text file cleanly from the terminal.',
+        '<span style="color:#5e7184">│</span> <span style="color:#5e7184">Only what you touch changes. Never competes with an IDE.</span>',
+        '<span style="color:#5e7184">│</span>',
+        '<span style="color:#5e7184">│</span> <b>Creator</b>   Hariharen  <span style="color:#65c2df">https://hariharen.space</span>',
+        '<span style="color:#5e7184">│</span> <b>Source</b>    <span style="color:#65c2df">https://github.com/hariharen9/ethis</span>',
+        '<span style="color:#5e7184">╰</span> <b>License</b>   MIT',
+      ],
+    }
+    const termScreen = document.getElementById('term-screen')
+    let playTimer = 0
+    const playCli = (k) => {
+      clearInterval(playTimer)
+      document.querySelectorAll('.cbtn').forEach((b) => {
+        const on = b.dataset.c === k
+        b.style.background = on ? '#65c2df' : 'transparent'
+        b.style.borderColor = on ? '#65c2df' : '#2a3947'
+        b.style.color = on ? '#081016' : '#95a6b7'
+      })
+      const lines = cliSamples[k]
+      termScreen.innerHTML = lines[0] + '\n'
+      let i = 1
+      playTimer = setInterval(() => {
+        if (i >= lines.length) return clearInterval(playTimer)
+        termScreen.innerHTML += lines[i++] + '\n'
+      }, 170)
+    }
+    document.querySelectorAll('.cbtn').forEach((b) => (b.onclick = () => playCli(b.dataset.c)))
+    playCli('code')
+
+    // ---------- Keycaps ----------
+    const kInfo = {
+      pal:  '<strong style="color:var(--ink)">Ctrl+Shift+P</strong> — Open the command palette: Format JSON, trim whitespace, toggle invisibles, convert LF ↔ CRLF, copy path, export.',
+      find: '<strong style="color:var(--ink)">Ctrl+F</strong> — Find across the whole file with a live <span class="mono">3 / 14</span> match counter, highlighting matches inside tables and opening folded toggles.',
+      goto: '<strong style="color:var(--ink)">Ctrl+G</strong> — Jump straight to <span class="mono">line</span> or <span class="mono">line:col</span> (e.g. <span class="mono">42:10</span>). Also works directly from the CLI: <span class="mono">ethis main.go:42</span>.',
+      wrap: '<strong style="color:var(--ink)">Alt+Z</strong> — Toggle soft word wrap on or off without touching a single line break in the file.',
+      raw:  '<strong style="color:var(--ink)">Ctrl+/</strong> — Flip cleanly between the rich view (<span class="mono">Page</span>, <span class="mono">Table</span>, <span class="mono">Keys</span>, <span class="mono">Preview</span>) and raw source.',
+    }
+    document.querySelectorAll('.keycap').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.keycap').forEach((b) => b.classList.remove('pressed'))
+        btn.classList.add('pressed')
+        document.getElementById('key-desc').innerHTML = kInfo[btn.dataset.k]
+        setTimeout(() => btn.classList.remove('pressed'), 220)
+      }
+    })
+
+    // ---------- Install tabs ----------
+    const icmds = {
+      go:  'go install github.com/hariharen9/ethis@latest',
+      git: 'git config --global core.editor ethis',
+      gh:  'gh config set editor ethis',
+      src: 'cd ui && pnpm install && cd .. && sh build.sh',
+    }
+    let curI = 'go'
+    const setI = (k) => {
+      curI = k
+      document.querySelectorAll('.ibtn').forEach((b) => {
+        const on = b.dataset.i === k
+        b.style.background = on ? 'var(--sheet)' : 'transparent'
+        b.style.color = on ? 'var(--blue)' : 'var(--ink-3)'
+      })
+      document.getElementById('icmd').textContent = icmds[k]
+    }
+    document.querySelectorAll('.ibtn').forEach((b) => (b.onclick = () => setI(b.dataset.i)))
+    document.getElementById('icopy').onclick = (e) => copy(icmds[curI], e.target, 'Copy')
+    setI('go')
+
+    // ---------- Mock Command Palette ----------
+    const pal = document.getElementById('pal')
+    const palIn = document.getElementById('pal-in')
+    const palList = document.getElementById('pal-list')
+    const palItems = [
+      ['Open README.md', () => setTab('md')],
+      ['Open main.go', () => setTab('go')],
+      ['Open people.csv', () => setTab('csv')],
+      ['Open .env.local', () => setTab('env')],
+      ['Open app.log', () => setTab('log')],
+      ['Open icon.svg', () => setTab('svg')],
+      ['Toggle light / dark theme', toggleTheme],
+      ['Copy go install command', () => copy(icmds.go, document.getElementById('hero-copy-txt'), 'Copy')],
+    ]
+    const drawPal = () => {
+      const q = palIn.value.trim().toLowerCase()
+      const hit = palItems.filter(([l]) => !q || l.toLowerCase().includes(q))
+      palList.innerHTML = hit.length ? '' : '<div class="px-3 py-4 text-center text-[13px]" style="color:var(--ink-3)">No commands</div>'
+      hit.forEach(([l, fn]) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'block w-full rounded-md px-3 py-2 text-left hover:bg-[var(--inset)]'
+        b.textContent = l
+        b.onclick = () => { closePal(); fn() }
+        palList.append(b)
+      })
+    }
+    const openPal = () => { pal.classList.remove('hidden'); pal.classList.add('flex'); palIn.value = ''; drawPal(); setTimeout(() => palIn.focus(), 10) }
+    const closePal = () => { pal.classList.add('hidden'); pal.classList.remove('flex') }
+    palIn.oninput = drawPal
+    pal.onclick = (e) => { if (e.target === pal) closePal() }
+    document.getElementById('d-pal-btn').onclick = openPal
+
+    addEventListener('keydown', (e) => {
+      const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) || document.activeElement.isContentEditable
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); openPal() }
+      else if (e.key === 'Escape') closePal()
+      else if (e.key.toLowerCase() === 't' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) toggleTheme()
+    })
+  </script>
+</body>
+</html>
