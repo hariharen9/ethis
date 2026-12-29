@@ -254,14 +254,14 @@ export async function webSession(): Promise<WebSession> {
     async open() {
       if ('showOpenFilePicker' in window) {
         let h
-        try { [h] = await (window as any).showOpenFilePicker({ excludeAcceptAllOption: false, types: [{ description: 'Text, code, data, and Markdown', accept: { 'text/plain': ['.md', '.markdown', '.mdx', '.txt', '.csv', '.tsv', '.tab', '.go', '.ts', '.tsx', '.js', '.jsx', '.py', '.rs', '.json', '.yaml', '.yml', '.toml', '.sql', '.sh', '.css', '.html', '.xml', '.log'] } }] }) } catch { return false }
+        try { [h] = await (window as any).showOpenFilePicker({ excludeAcceptAllOption: false, types: [{ description: 'Text, code, data, and Markdown', accept: { 'text/plain': ['.md', '.markdown', '.mdx', '.txt', '.csv', '.tsv', '.tab', '.env', '.ini', '.properties', '.html', '.svg', '.go', '.ts', '.tsx', '.js', '.jsx', '.py', '.rs', '.json', '.yaml', '.yml', '.toml', '.sql', '.sh', '.css', '.xml', '.log'] } }] }) } catch { return false }
         await s.take(await h.getFile(), h)
         return true
       }
       return new Promise((done) => {
         const i = document.createElement('input')
         i.type = 'file'
-        i.accept = '.md,.markdown,.mdx,.txt,.csv,.tsv,.tab,.go,.ts,.tsx,.js,.jsx,.py,.rs,.json,.yaml,.yml,.toml,.sql,.sh,.css,.html,.xml,.log,text/*'
+        i.accept = '.md,.markdown,.mdx,.txt,.csv,.tsv,.tab,.env,.ini,.properties,.html,.svg,.go,.ts,.tsx,.js,.jsx,.py,.rs,.json,.yaml,.yml,.toml,.sql,.sh,.css,.xml,.log,text/*'
         i.onchange = async () => { if (i.files?.[0]) await s.take(i.files[0]); done(!!i.files?.[0]) }
         i.click()
       })

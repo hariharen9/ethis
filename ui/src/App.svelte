@@ -5,7 +5,9 @@
   import type { EditorView } from '@codemirror/view'
   import { closeText, openText, type SourceText } from './core/eol'
   import { delimiterFor, type DelimitedChange } from './core/csv'
+  import { isEnvFile, type EnvChange } from './core/env'
   import { merge3, minimalChanges } from './core/merge'
+  import { extractOutline } from './core/outline'
   import { turnKindAt } from './editor/blocks'
   import { changes, setOriginal, turnItems } from './editor/handles'
   import type { Anchor, EditorHost, MenuItem } from './editor/host'
@@ -26,11 +28,13 @@
   import Icon from './components/Icon.svelte'
   import ImageCard from './components/ImageCard.svelte'
   import LinkCard from './components/LinkCard.svelte'
+  import LivePreview from './components/LivePreview.svelte'
   import LogFilter from './components/LogFilter.svelte'
   import Menu from './components/Menu.svelte'
   import Review from './components/Review.svelte'
   import SlashMenu from './components/SlashMenu.svelte'
   import TableView from './components/TableView.svelte'
+  import EnvView from './components/EnvView.svelte'
 
   let { session, raw, latest, recovered }: { session: Session; raw: string; latest: string; recovered?: string } = $props()
   // The session object never changes while the page is open.
@@ -56,13 +60,20 @@
   let isCode = $state(s.raw)
   let lintIssue = $state.raw<LintIssue | null>(null)
   let tableMode = $state(true)
+  let envMode = $state(true)
+  let previewMode = $state(false)
   const MD_EXT = /\.(md|markdown|mdx|mdown|mkd|mkdn|mdc|qmd)$/i
   const isMdName = (n: string) => MD_EXT.test(n)
   const csvDelim = $derived(isCode ? delimiterFor(name) : null)
+  const isEnv = $derived(isCode && isEnvFile(name))
+  const previewKind = $derived<'html' | 'svg' | null>(isCode ? (/\.svg$/i.test(name) ? 'svg' : /\.html?$/i.test(name) ? 'html' : null) : null)
   const isLog = $derived(isCode && isLogFile(name))
   const isJson = $derived(isCode && isJsonFile(name))
   const showTable = $derived(!!csvDelim && tableMode)
-  const langLabel = $derived(isCode ? (isLog ? 'Log' : csvDelim === '\t' ? 'TSV' : csvDelim === ',' ? 'CSV' : (detectLanguage(name)?.name ?? 'Plain text')) : '')
+  const showEnv = $derived(isEnv && envMode)
+  const showPreview = $derived(!!previewKind && previewMode)
+  const hideEditor = $derived(showTable || showEnv || showPreview)
+  const langLabel = $derived(isCode ? (isLog ? 'Log' : isEnv ? 'Env' : csvDelim === '\t' ? 'TSV' : csvDelim === ',' ? 'CSV' : (detectLanguage(name)?.name ?? 'Plain text')) : '')
   let busy = $state(false)
   let ended = $state<'' | 'saved' | 'closed' | 'lost'>('')
   let toast = $state<{ text: string; bad: boolean } | null>(null)
@@ -290,6 +301,21 @@
     menu = { anchor: (e.currentTarget as HTMLElement).getBoundingClientRect(), items, align: 'right' }
   }
   function outline(e: MouseEvent) {
+    if (isCode) {
+      const syms = extractOutline(name, view.state.doc.toString())
+      const items: MenuItem[] = syms.map((sym) => ({
+        label: '\u2003'.repeat(sym.depth) + sym.label,
+        hint: `:${sym.line}`,
+        run: () => {
+          if (showPreview) previewMode = false
+          if (showEnv) envMode = false
+          if (showTable) tableMode = false
+          queueMicrotask(() => jumpToLine(sym.line))
+        },
+      }))
+      menu = { anchor: (e.currentTarget as HTMLElement).getBoundingClientRect(), items: items.length ? items : [{ label: 'No symbols found', run: () => {} }] }
+      return
+    }
     const heads = topBlocks(view.state).filter((b) => b.kind === 'heading')
     const items: MenuItem[] = heads.map((b) => ({
       label: '\u2003'.repeat(Math.max(0, +b.node.name.slice(-1) - 1)) + (view.state.sliceDoc(b.from, b.to).split('\n')[0].replace(/^[\s#]+|[\s#]+$/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]+>|[*_`]/g, '').trim() || 'Untitled'),
@@ -315,6 +341,8 @@
       isCode = nextCode
       showRaw = nextCode
       tableMode = true
+      envMode = true
+      previewMode = false
       lintIssue = null
       editor.setFile(name, nextCode)
       document.title = `${name} - ethis`
@@ -359,10 +387,17 @@
     else if (k === 'f') {
       e.preventDefault()
       if (showTable) document.querySelector<HTMLInputElement>('.csv-filter')?.focus()
+      else if (showEnv) document.querySelector<HTMLInputElement>('.env-bar .csv-filter')?.focus()
       else openSearchPanel(view)
     }
     else if (k === 'enter' && !web) { e.preventDefault(); void finish() }
-    else if (k === '/') { e.preventDefault(); if (!isCode) setRaw(!showRaw) }
+    else if (k === '/') {
+      e.preventDefault()
+      if (csvDelim) tableMode = !tableMode
+      else if (isEnv) envMode = !envMode
+      else if (previewKind) previewMode = !previewMode
+      else if (!isCode) setRaw(!showRaw)
+    }
     else if (k === 'o' && web) { e.preventDefault(); void replaceDoc(web.open) }
     else if ((k === 'z' || k === 'y') && e.target === document.body) { e.preventDefault(); (k === 'y' || e.shiftKey ? redo : undo)(view) }
   }
@@ -370,6 +405,13 @@
   function applyCsvChange(ch: DelimitedChange) {
     view.dispatch({ changes: ch, annotations: exact.of(true), userEvent: 'input.table' })
     refresh()
+  }
+  function applyEnvChange(ch: EnvChange) {
+    view.dispatch({ changes: ch, annotations: exact.of(true), userEvent: 'input.env' })
+    refresh()
+  }
+  function copyValue(val: string) {
+    void navigator.clipboard.writeText(val).then(() => say('Copied'), fail)
   }
   function formatCurrentJson() {
     if (!isJson) return
@@ -441,7 +483,7 @@
 
 <div class="app" inert={!!ended}>
   <header class="top">
-    {#if !isCode}<button type="button" class="tool" title="Jump to a heading" aria-label="Jump to a heading" onclick={outline}><Icon name="outline" /></button>{/if}
+    <button type="button" class="tool" title={isCode ? 'Jump to symbol or key' : 'Jump to a heading'} aria-label={isCode ? 'Jump to symbol or key' : 'Jump to a heading'} onclick={outline}><Icon name="outline" /></button>
     <div class="where">
       {#if s.place && s.url}<a href={s.url} target="_blank" rel="noreferrer noopener" title="Open on GitHub">{s.place} #{s.number}</a>{:else if s.place}<span class="folder" title={s.place}>{s.place}</span>{/if}
       <h1 title={name}>{name}</h1>
@@ -453,8 +495,18 @@
       {#if isJson}<button type="button" class="plain" title="Format JSON (does not run automatically on save)" onclick={formatCurrentJson}>Format</button>{/if}
       {#if csvDelim}
         <div class="seg" role="group" aria-label="View">
-          <button class={{ on: tableMode }} type="button" aria-pressed={tableMode} onclick={() => (tableMode = true)}>Table</button>
-          <button class={{ on: !tableMode }} type="button" aria-pressed={!tableMode} onclick={() => { tableMode = false; queueMicrotask(() => view.focus()) }}>Raw</button>
+          <button class={{ on: tableMode }} type="button" aria-pressed={tableMode} title="Table ({mod}/)" onclick={() => (tableMode = true)}>Table</button>
+          <button class={{ on: !tableMode }} type="button" aria-pressed={!tableMode} title="Raw ({mod}/)" onclick={() => { tableMode = false; queueMicrotask(() => view.focus()) }}>Raw</button>
+        </div>
+      {:else if isEnv}
+        <div class="seg" role="group" aria-label="View">
+          <button class={{ on: envMode }} type="button" aria-pressed={envMode} title="Keys ({mod}/)" onclick={() => (envMode = true)}>Keys</button>
+          <button class={{ on: !envMode }} type="button" aria-pressed={!envMode} title="Raw ({mod}/)" onclick={() => { envMode = false; queueMicrotask(() => view.focus()) }}>Raw</button>
+        </div>
+      {:else if previewKind}
+        <div class="seg" role="group" aria-label="View">
+          <button class={{ on: previewMode }} type="button" aria-pressed={previewMode} title="Preview ({mod}/)" onclick={() => (previewMode = true)}>Preview</button>
+          <button class={{ on: !previewMode }} type="button" aria-pressed={!previewMode} title="Source ({mod}/)" onclick={() => { previewMode = false; queueMicrotask(() => view.focus()) }}>Source</button>
         </div>
       {:else if isCode}
         <span class="lang-badge" title="Detected language">{langLabel}</span>
@@ -477,9 +529,13 @@
     <LogFilter {text} onJump={jumpToLine} />
   {/if}
   <main class="main-wrap">
-    <div class="editor-host" bind:this={host_} hidden={showTable} onscrollcapture={later}></div>
+    <div class="editor-host" bind:this={host_} hidden={hideEditor} onscrollcapture={later}></div>
     {#if showTable && csvDelim}
       <TableView {text} {original} delimiter={csvDelim} onChange={applyCsvChange} />
+    {:else if showEnv}
+      <EnvView {text} {original} onChange={applyEnvChange} onCopy={copyValue} />
+    {:else if showPreview && previewKind}
+      <LivePreview {text} kind={previewKind} />
     {/if}
   </main>
   <div class="status" aria-live="off">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</div>

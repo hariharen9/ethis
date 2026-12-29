@@ -52,6 +52,9 @@ const P: Record<string, string> = {
   aligncenter: '<path d="M2.500 4h11M5 8h6M3.500 12h9"/>',
   alignright: '<path d="M2.500 4h11M7.500 8h6M4.500 12h9"/>',
   outline: '<path d="M2.500 4h7M4.500 8h7M4.500 12h5"/>',
+  eye: '<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
+  eyeoff: '<path d="M2 2l12 12M6.2 6.2a2 2 0 0 0 3.6 3.6M4.2 4.5C2.5 5.6 1.5 8 1.5 8s2.5 4.5 6.5 4.5c1.4 0 2.7-.5 3.8-1.2M9.5 3.7C9 3.6 8.5 3.5 8 3.5c-4 0-6.5 4.5-6.5 4.5M14.5 8s-1.2-2.2-3.4-3.5"/>',
+  lock: '<rect x="3" y="7" width="10" height="6.5" rx="1.5"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"/>',
 }
 export const icon = (name: string) =>
   `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ''}</svg>`
