@@ -158,6 +158,22 @@ func Unified(name, before, after string) string {
 	return out.String()
 }
 
+// Stats counts lines added and removed between two texts.
+func Stats(before, after string) (added, removed int) {
+	if before == after {
+		return 0, 0
+	}
+	for _, o := range edits(split(before), split(after)) {
+		switch o.kind {
+		case '+':
+			added++
+		case '-':
+			removed++
+		}
+	}
+	return added, removed
+}
+
 func span(start, count int) string {
 	if count == 1 {
 		return fmt.Sprint(start)

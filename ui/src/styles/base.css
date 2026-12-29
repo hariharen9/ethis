@@ -67,7 +67,53 @@ kbd { font: 400 12px/1 var(--mono); color: var(--ink-faint) }
 .seg button.on { background: var(--page); color: var(--ink); box-shadow: 0 1px 2px rgb(22 33 43 / 0.14) }
 .lang-badge { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--panel); color: var(--ink-soft); font: 520 12.5px/1 var(--mono); white-space: nowrap }
 
-main { flex: 1; min-height: 0; position: relative }
+main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column }
+.editor-host { flex: 1; min-height: 0; position: relative }
+.editor-host[hidden] { display: none }
+
+/* ---------- lint banner ---------- */
+.lint-bar { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--red) 30%, var(--rule)); background: color-mix(in srgb, var(--red-wash) 70%, var(--page)); color: var(--red); font: 450 13px/1.3 var(--mono); text-align: left; cursor: pointer }
+.lint-bar:hover { background: var(--red-wash) }
+
+/* ---------- log bar & filter ---------- */
+.log-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 14px; border-bottom: 1px solid var(--rule); background: var(--page); font-size: 12.5px }
+.log-levels { display: inline-flex; gap: 4px }
+.log-levels button { height: 26px; padding: 0 9px; border-radius: 6px; background: var(--panel); color: var(--ink-soft); font: 550 11.5px/1 var(--mono); display: inline-flex; align-items: center; gap: 5px; cursor: pointer }
+.log-levels button span { opacity: 0.7; font-weight: 450 }
+.log-levels button.on { background: var(--ink); color: var(--page) }
+.log-levels button.err.on { background: var(--red); color: #fff }
+.log-levels button.warn.on { background: var(--amber); color: #fff }
+.log-levels button.info.on { background: var(--pencil); color: #fff }
+.log-filter, .csv-filter { height: 26px; padding: 0 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--page); color: var(--ink); font: 400 12.5px/1 var(--text); min-width: 180px }
+.log-filter:focus, .csv-filter:focus { outline: 2px solid var(--pencil); outline-offset: -1px }
+.log-count { color: var(--ink-faint); font: 450 12px/1 var(--mono); margin-left: auto }
+.log-clear { height: 26px; padding: 0 8px; font-size: 12px }
+.log-results { max-height: 36vh; overflow: auto; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--panel) 45%, var(--page)); font: 400 12.5px/1.55 var(--mono) }
+.log-row { display: flex; gap: 10px; width: 100%; padding: 2px 14px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; white-space: pre-wrap; word-break: break-all }
+.log-row:hover { background: var(--wash) }
+.log-row.lv-error { background: color-mix(in srgb, var(--red-wash) 45%, transparent) }
+.log-row.lv-warn { background: color-mix(in srgb, var(--amber-wash) 55%, transparent) }
+.log-ln { color: var(--ink-faint); min-width: 3.5ch; text-align: right; user-select: none }
+.log-empty { padding: 12px 16px; color: var(--ink-faint); font-family: var(--text) }
+
+/* ---------- csv / tsv table view ---------- */
+.csv-view { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--page) }
+.csv-bar { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-bottom: 1px solid var(--rule); background: var(--page) }
+.csv-meta { color: var(--ink-faint); font: 450 12.5px/1 var(--mono); margin-left: auto }
+.csv-add { height: 28px; padding: 0 10px; font-size: 13px }
+.csv-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 14px 48px }
+.csv-empty { padding: 32px 16px; color: var(--ink-soft); text-align: center }
+.csv-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font: 400 13.5px/1.45 var(--mono); margin-top: 10px }
+.csv-table th, .csv-table td { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 6px 10px; text-align: left; vertical-align: top; min-width: 96px; max-width: 420px; position: relative; cursor: text; background: var(--page) }
+.csv-table th:first-child, .csv-table td:first-child { border-left: 1px solid var(--rule) }
+.csv-table thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); font-weight: 650; border-top: 1px solid var(--rule) }
+.csv-table .csv-num { min-width: 42px; width: 42px; text-align: right; color: var(--ink-faint); background: color-mix(in srgb, var(--panel) 55%, var(--page)); user-select: none; cursor: default }
+.csv-table .csv-act { min-width: 34px; width: 34px; padding: 2px; text-align: center; cursor: default; border-right: 0; border-bottom-color: transparent; background: none }
+.csv-del { width: 26px; height: 26px; border-radius: 6px; color: var(--ink-faint); opacity: 0.45; cursor: pointer }
+.csv-table tr:hover .csv-del, .csv-del:focus { opacity: 1; color: var(--red); background: var(--red-wash) }
+.csv-table td.is-changed, .csv-table th.is-changed { background: color-mix(in srgb, var(--add-wash) 70%, var(--page)); box-shadow: inset 0 -2px 0 var(--pencil) }
+.csv-table td.is-editing, .csv-table th.is-editing { padding: 0; outline: 2px solid var(--pencil); outline-offset: -1px; z-index: 3 }
+.csv-input { width: 100%; height: 100%; min-height: 31px; box-sizing: border-box; border: 0; padding: 6px 10px; background: var(--page); color: var(--ink); font: inherit; outline: none }
 .status { position: fixed; right: 18px; bottom: 12px; font-size: 12.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; pointer-events: none; background: var(--page); padding: 1px 5px; border-radius: 4px }
 
 /* Floating panels */

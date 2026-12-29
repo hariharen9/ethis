@@ -32,7 +32,7 @@ export async function open(text, { name = 'README.md', args = [], env = {}, file
   page.on('pageerror', (e) => problems.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load resource/.test(m.text())) problems.push(m.text()) })
   await page.goto(url)
-  await page.waitForSelector('.cm-content')
+  await page.waitForSelector('.csv-table, .editor-host:not([hidden]) .cm-content')
   const doc = () => page.evaluate(() => window.__ethis.view.state.doc.toString())
   const cursor = () => page.evaluate(() => window.__ethis.view.state.selection.main.head)
   /** Put the cursor after some text, the way a person would leave it. */

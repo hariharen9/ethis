@@ -20,14 +20,16 @@ function grow(state: EditorState, a: number, b: number): { from: number; to: num
   return { from, to }
 }
 
-export function reviewChanges(before: string, after: string): Change[] {
+export function reviewChanges(before: string, after: string, plain = false): Change[] {
   const a = parse(before), b = parse(after)
   const cards: { hunks: Hunk[]; old: { from: number; to: number } | null; now: { from: number; to: number } | null }[] = []
   for (const h of lineHunks(before, after)) {
-    const old = grow(a, h.aFrom, h.aTo), now = grow(b, h.bFrom, h.bTo)
+    const lineRange = (s: EditorState, x: number, y: number) => (x >= y ? null : { from: s.doc.line(x + 1).from, to: s.doc.line(y).to })
+    const old = plain ? lineRange(a, h.aFrom, h.aTo) : grow(a, h.aFrom, h.aTo)
+    const now = plain ? lineRange(b, h.bFrom, h.bTo) : grow(b, h.bFrom, h.bTo)
     const last = cards.at(-1)
     const meets = (x: typeof old, y: typeof old) => !!x && !!y && y.from <= x.to
-    if (last && (meets(last.old, old) || meets(last.now, now))) {
+    if (!plain && last && (meets(last.old, old) || meets(last.now, now))) {
       last.hunks.push(h)
       last.old = last.old && old ? { from: last.old.from, to: Math.max(last.old.to, old.to) } : last.old ?? old
       last.now = last.now && now ? { from: last.now.from, to: Math.max(last.now.to, now.to) } : last.now ?? now
@@ -39,9 +41,11 @@ export function reviewChanges(before: string, after: string): Change[] {
     const d = wordDiff(o, n)
     const line = Math.min(b.doc.lines, first.bFrom + 1)
     let section = ''
-    for (let i = line; i > 0 && !section; i--) {
-      const block = /^\s{0,3}#{1,6}\s/.test(b.doc.line(i).text) ? blockAt(b, b.doc.line(i).from) : null
-      if (block?.kind === 'heading') section = b.doc.line(i).text.replace(/^[\s#]+|[\s#]+$/g, '').replace(/[*_`]|\]\([^)]*\)|\[/g, '')
+    if (!plain) {
+      for (let i = line; i > 0 && !section; i--) {
+        const block = /^\s{0,3}#{1,6}\s/.test(b.doc.line(i).text) ? blockAt(b, b.doc.line(i).from) : null
+        if (block?.kind === 'heading') section = b.doc.line(i).text.replace(/^[\s#]+|[\s#]+$/g, '').replace(/[*_`]|\]\([^)]*\)|\[/g, '')
+      }
     }
     // Undo by whole lines, taking a line break along when lines were only added or only removed.
     const startOf = (s: EditorState, i: number) => (i < s.doc.lines ? s.doc.line(i + 1).from : s.doc.length)

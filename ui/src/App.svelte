@@ -4,6 +4,7 @@
   import { openSearchPanel } from '@codemirror/search'
   import type { EditorView } from '@codemirror/view'
   import { closeText, openText, type SourceText } from './core/eol'
+  import { delimiterFor, type DelimitedChange } from './core/csv'
   import { merge3, minimalChanges } from './core/merge'
   import { turnKindAt } from './editor/blocks'
   import { changes, setOriginal, turnItems } from './editor/handles'
@@ -13,7 +14,9 @@
   import { imageParts } from './editor/render'
   import { atomAt } from './editor/inline'
   import { detectLanguage } from './editor/language'
+  import { isLogFile } from './editor/log'
   import { createEditor, openLinkEditor, outside, type Editor } from './editor/setup'
+  import { formatJson, isJsonFile, type LintIssue } from './editor/structured'
   import { closeSlash, runSlash, slash, type SlashItem } from './editor/slash'
   import { topBlocks } from './editor/blocks'
   import { activeCell } from './editor/tablewidget'
@@ -23,9 +26,11 @@
   import Icon from './components/Icon.svelte'
   import ImageCard from './components/ImageCard.svelte'
   import LinkCard from './components/LinkCard.svelte'
+  import LogFilter from './components/LogFilter.svelte'
   import Menu from './components/Menu.svelte'
   import Review from './components/Review.svelte'
   import SlashMenu from './components/SlashMenu.svelte'
+  import TableView from './components/TableView.svelte'
 
   let { session, raw, latest, recovered }: { session: Session; raw: string; latest: string; recovered?: string } = $props()
   // The session object never changes while the page is open.
@@ -49,9 +54,15 @@
   let words = $state(0)
   let showRaw = $state(s.raw)
   let isCode = $state(s.raw)
+  let lintIssue = $state.raw<LintIssue | null>(null)
+  let tableMode = $state(true)
   const MD_EXT = /\.(md|markdown|mdx|mdown|mkd|mkdn|mdc|qmd)$/i
   const isMdName = (n: string) => MD_EXT.test(n)
-  const langLabel = $derived(isCode ? (detectLanguage(name)?.name ?? 'Plain text') : '')
+  const csvDelim = $derived(isCode ? delimiterFor(name) : null)
+  const isLog = $derived(isCode && isLogFile(name))
+  const isJson = $derived(isCode && isJsonFile(name))
+  const showTable = $derived(!!csvDelim && tableMode)
+  const langLabel = $derived(isCode ? (isLog ? 'Log' : csvDelim === '\t' ? 'TSV' : csvDelim === ',' ? 'CSV' : (detectLanguage(name)?.name ?? 'Plain text')) : '')
   let busy = $state(false)
   let ended = $state<'' | 'saved' | 'closed' | 'lost'>('')
   let toast = $state<{ text: string; bad: boolean } | null>(null)
@@ -303,6 +314,8 @@
       const nextCode = s.kind === 'web' && !isMdName(name)
       isCode = nextCode
       showRaw = nextCode
+      tableMode = true
+      lintIssue = null
       editor.setFile(name, nextCode)
       document.title = `${name} - ethis`
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: src.text }, selection: { anchor: 0 }, effects: setOriginal.of(original), annotations: exact.of(true) })
@@ -343,17 +356,48 @@
     if (!m || e.altKey) return
     const k = e.key.toLowerCase()
     if (k === 's') { e.preventDefault(); void saveOnly() }
-    else if (k === 'f') { e.preventDefault(); openSearchPanel(view) }
+    else if (k === 'f') {
+      e.preventDefault()
+      if (showTable) document.querySelector<HTMLInputElement>('.csv-filter')?.focus()
+      else openSearchPanel(view)
+    }
     else if (k === 'enter' && !web) { e.preventDefault(); void finish() }
     else if (k === '/') { e.preventDefault(); if (!isCode) setRaw(!showRaw) }
     else if (k === 'o' && web) { e.preventDefault(); void replaceDoc(web.open) }
     else if ((k === 'z' || k === 'y') && e.target === document.body) { e.preventDefault(); (k === 'y' || e.shiftKey ? redo : undo)(view) }
   }
 
+  function applyCsvChange(ch: DelimitedChange) {
+    view.dispatch({ changes: ch, annotations: exact.of(true), userEvent: 'input.table' })
+    refresh()
+  }
+  function formatCurrentJson() {
+    if (!isJson) return
+    const cur = view.state.doc.toString()
+    try {
+      const next = formatJson(cur)
+      if (next === cur) { say('Already formatted'); return }
+      view.dispatch({ changes: minimalChanges(cur, next), annotations: exact.of(true), userEvent: 'input.format' })
+      refresh()
+      say('Formatted JSON')
+    } catch (e) { fail(e) }
+  }
+  function jumpToLint() {
+    if (!lintIssue) return
+    view.dispatch({ selection: { anchor: Math.min(lintIssue.from, view.state.doc.length) }, scrollIntoView: true })
+    view.focus()
+  }
+  function jumpToLine(lineNumber: number) {
+    const ln = Math.min(Math.max(1, lineNumber), view.state.doc.lines)
+    const line = view.state.doc.line(ln)
+    view.dispatch({ selection: { anchor: line.from }, scrollIntoView: true })
+    view.focus()
+  }
+
   onMount(() => {
     original = src.text
     editor = createEditor({
-      parent: host_, doc: recovered !== undefined ? openText(recovered).text : src.text, original, host, raw: s.raw, isCode: s.raw, name: s.name, breaks: s.breaks, onUpdate: later,
+      parent: host_, doc: recovered !== undefined ? openText(recovered).text : src.text, original, host, raw: s.raw, isCode: s.raw, name: s.name, breaks: s.breaks, onUpdate: later, onLint: (i) => (lintIssue = i),
     })
     view = editor.view
     view.dom.addEventListener('cellupdate', later)
@@ -406,7 +450,13 @@
     <div class="acts">
       {#if web}<button type="button" class="plain" onclick={() => replaceDoc(web.open)}><Icon name="folder" />Open</button>{/if}
       <button type="button" class={['plain count', { has: count > 0 }]} disabled={!count} onclick={() => (reviewing = true)}>{changeLabel}</button>
-      {#if isCode}
+      {#if isJson}<button type="button" class="plain" title="Format JSON (does not run automatically on save)" onclick={formatCurrentJson}>Format</button>{/if}
+      {#if csvDelim}
+        <div class="seg" role="group" aria-label="View">
+          <button class={{ on: tableMode }} type="button" aria-pressed={tableMode} onclick={() => (tableMode = true)}>Table</button>
+          <button class={{ on: !tableMode }} type="button" aria-pressed={!tableMode} onclick={() => { tableMode = false; queueMicrotask(() => view.focus()) }}>Raw</button>
+        </div>
+      {:else if isCode}
         <span class="lang-badge" title="Detected language">{langLabel}</span>
       {:else}
         <div class="seg" role="group" aria-label="View">
@@ -418,7 +468,20 @@
       <button type="button" class="solid" title={web ? `${mod}S` : `${mod}Enter. ${mod}S saves without closing.`} disabled={busy} onclick={finish}>{busy ? 'Saving…' : saveLabel}</button>
     </div>
   </header>
-  <main bind:this={host_} onscrollcapture={later}></main>
+  {#if lintIssue}
+    <button type="button" class="lint-bar" onclick={jumpToLint}>
+      <strong>Line {lintIssue.line}:</strong> {lintIssue.message}
+    </button>
+  {/if}
+  {#if isLog}
+    <LogFilter {text} onJump={jumpToLine} />
+  {/if}
+  <main class="main-wrap">
+    <div class="editor-host" bind:this={host_} hidden={showTable} onscrollcapture={later}></div>
+    {#if showTable && csvDelim}
+      <TableView {text} {original} delimiter={csvDelim} onChange={applyCsvChange} />
+    {/if}
+  </main>
   <div class="status" aria-live="off">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</div>
 </div>
 
@@ -454,7 +517,7 @@
 {/if}
 
 {#if reviewing}
-  <Review before={original} after={text} {host} breaks={s.breaks} finishLabel={saveLabel}
+  <Review before={original} after={text} {host} breaks={s.breaks} {isCode} fileName={name} finishLabel={saveLabel}
     undo={(c) => { view.dispatch({ changes: c.undo, annotations: exact.of(true), userEvent: 'undo.change' }); void tick() }}
     close={() => { reviewing = false; view.focus() }}
     finish={() => { reviewing = false; void finish() }} />

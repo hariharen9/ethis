@@ -173,6 +173,14 @@
 .is-code .cm-matchingBracket { background: color-mix(in srgb, var(--nonphoto) 38%, transparent); outline: 1px solid color-mix(in srgb, var(--pencil) 45%, transparent); border-radius: 2px }
 .is-code .cm-foldGutter .cm-gutterElement { padding: 0 4px; cursor: pointer; color: var(--ink-faint) }
 .is-code .cm-foldGutter .cm-gutterElement:hover { color: var(--pencil) }
+.cm-lint-error { text-decoration: wavy underline var(--red); text-decoration-skip-ink: none; text-underline-offset: 2px; background: color-mix(in srgb, var(--red-wash) 55%, transparent) }
+.log-time { color: var(--ink-faint) }
+.log-error { color: var(--red); font-weight: 700 }
+.log-warn { color: var(--amber); font-weight: 700 }
+.log-info { color: var(--pencil); font-weight: 650 }
+.log-debug { color: var(--ink-faint); font-weight: 600 }
+.log-line-error { background: color-mix(in srgb, var(--red-wash) 35%, transparent) }
+.log-line-warn { background: color-mix(in srgb, var(--amber-wash) 42%, transparent) }
 .src-mark { color: var(--pencil) } .src-head, .src-strong { font-weight: 700 } .src-em { font-style: italic } .src-link { color: var(--pencil) } .src-code { color: var(--green) }
 
 /* ---------- review ---------- */

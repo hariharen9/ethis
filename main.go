@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/hariharen9/ethis/internal/browser"
 	"github.com/hariharen9/ethis/internal/cli"
@@ -38,10 +39,10 @@ func open(o cli.Options) (source.Source, error) {
 }
 
 func run() int {
-	say := func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+	log := cli.NewLogger(os.Stderr)
 	o, err := cli.Parse(os.Args[1:])
 	if err != nil {
-		say("ethis: %v", err)
+		log.Error(err)
 		return 2
 	}
 	if o.Help {
@@ -54,32 +55,32 @@ func run() int {
 	}
 	src, err := open(o)
 	if err != nil {
-		say("ethis: %v", err)
+		log.Error(err)
 		return 2
 	}
 	ui, _ := fs.Sub(assets, "ui/dist")
 	s, err := session.New(src, ui)
 	if err != nil {
-		say("ethis: %v", err)
+		log.Error(err)
 		return 2
 	}
 
-	name := src.Info().Name
-	if o.NoOpen {
-		say("Open this to edit %s:\n%s", name, s.URL())
-	} else if err := browser.Open(s.URL(), o.Tab); err != nil {
-		say("ethis could not open a browser. Open this yourself:\n%s", s.URL())
-	} else {
-		say("Editing %s. Close the editor to come back here.", name)
+	info := src.Info()
+	var openErr error
+	if !o.NoOpen {
+		openErr = browser.Open(s.URL(), o.Tab)
 	}
+	started := time.Now()
+	log.Opening(info.Name, info.Place, info.Kind, info.Number, s.URL(), o.NoOpen, openErr)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	r := s.Run(ctx)
+	elapsed := time.Since(started)
 
-	file := name
-	if n := src.Info().Number; n > 0 {
-		file = fmt.Sprintf("%s-%d.md", src.Info().Kind, n)
+	file := info.Name
+	if info.Number > 0 {
+		file = fmt.Sprintf("%s-%d.md", info.Kind, info.Number)
 	} else if o.Kind == "stdin" {
 		file = "stdin.md"
 	}
@@ -92,15 +93,16 @@ func run() int {
 	}
 	switch {
 	case r.Recovery != "":
-		say("Closed without saving. Your edits are kept in %s", r.Recovery)
+		log.Recovery(r.Recovery)
 	case r.Lost != "":
-		say("Closed without saving, and your edits could not be written to disk. Here they are:\n\n%s", r.Lost)
+		log.Lost(r.Lost)
 	case r.Unsaved:
-		say("Discarded your unsaved edits.")
+		log.Discarded(info.Name)
 	case r.Before != r.After:
-		say("Saved %s.", name)
+		added, removed := diff.Stats(r.Before, r.After)
+		log.Saved(info.Name, added, removed, elapsed)
 	default:
-		say("No changes.")
+		log.Unchanged(info.Name, elapsed)
 	}
 	if r.Unsaved {
 		return 1

@@ -11,6 +11,8 @@ import { blockHandles, changeBars, changes, originalText } from './handles'
 import { editorHost, type EditorHost } from './host'
 import { linkAt, pendingMarks, protectMarks, toggleMark, typeSpec } from './inline'
 import { detectLanguage, ethisLanguage } from './language'
+import { isLogFile, logHighlighter } from './log'
+import { isJsonFile, isYamlFile, structuredLint, type LintIssue } from './structured'
 import { lineStart } from './lines'
 import { liveView } from './live'
 import { down, left, right, snapCursor, up, wordLeft, wordRight } from './nav'
@@ -115,6 +117,8 @@ const codeMode: Extension = [
 export const readView: Extension = [ethisLanguage(), liveView, syntaxHighlighting(code), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.editorAttributes.of({ class: 'is-rich is-still' })]
 export const readRaw: Extension = [ethisLanguage(), syntaxHighlighting(code), syntaxHighlighting(source), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.editorAttributes.of({ class: 'is-raw is-still' })]
 
+export const readCode: Extension = [syntaxHighlighting(code), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.editorAttributes.of({ class: 'is-raw is-code is-still' })]
+
 /** Marks edits that come from disk or a reload rather than the person. */
 export const outside = Annotation.define<boolean>()
 
@@ -126,19 +130,29 @@ function firstText(state: EditorState): number {
 
 export interface Editor { view: EditorView; setRaw(raw: boolean): void; setFile(name: string, isCode: boolean): void }
 export function createEditor(o: {
-  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; isCode?: boolean; name?: string; breaks: boolean; onUpdate: (view: EditorView) => void
+  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; isCode?: boolean; name?: string; breaks: boolean; onUpdate: (view: EditorView) => void; onLint?: (issue: LintIssue | null) => void
 }): Editor {
   const mode = new Compartment()
   const lang = new Compartment()
+  const extra = new Compartment()
   let loadId = 0
+  const extraFor = (name: string, isCode: boolean): Extension => {
+    if (!isCode) return []
+    if (isLogFile(name)) return logHighlighter
+    if (isJsonFile(name)) return structuredLint('json', o.onLint)
+    if (isYamlFile(name)) return structuredLint('yaml', o.onLint)
+    return []
+  }
   const loadFileLang = (name: string, isCode: boolean) => {
     const id = ++loadId
     if (!isCode) {
-      view.dispatch({ effects: lang.reconfigure(ethisLanguage()) })
+      o.onLint?.(null)
+      view.dispatch({ effects: [lang.reconfigure(ethisLanguage()), extra.reconfigure([])] })
       return
     }
-    const desc = detectLanguage(name)
-    view.dispatch({ effects: lang.reconfigure([]) })
+    o.onLint?.(null)
+    const desc = isLogFile(name) ? null : detectLanguage(name)
+    view.dispatch({ effects: [lang.reconfigure([]), extra.reconfigure(extraFor(name, true))] })
     if (!desc) return
     void desc.load().then((support) => {
       if (id === loadId && view.dom.isConnected) view.dispatch({ effects: lang.reconfigure(support) })
@@ -150,7 +164,7 @@ export function createEditor(o: {
       doc: o.doc,
       extensions: [
         history({ newGroupDelay: 400 }), drawSelection(), dropCursor(), EditorView.lineWrapping,
-        lang.of(o.isCode ? [] : ethisLanguage()), syntaxHighlighting(code), hardBreaks.of(o.breaks), editorHost.of(o.host),
+        lang.of(o.isCode ? [] : ethisLanguage()), extra.of(o.isCode && o.name ? extraFor(o.name, true) : []), syntaxHighlighting(code), hardBreaks.of(o.breaks), editorHost.of(o.host),
         mode.of(o.isCode ? codeMode : o.raw ? plain : rich),
         originalText.of(o.original), changes, changeBars,
         search({ top: true }), highlightSelectionMatches({ minSelectionLength: 3 }),
