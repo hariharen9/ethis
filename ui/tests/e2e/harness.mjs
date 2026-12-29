@@ -7,13 +7,13 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-export const EXE = join(root, 'bin', process.platform === 'win32' ? 'mdthis.exe' : 'mdthis')
+export const EXE = join(root, 'bin', process.platform === 'win32' ? 'ethis.exe' : 'ethis')
 let browser
 export const launch = async () => (browser ??= await chromium.launch({ channel: 'chrome' }))
 export const shut = async (code = 0) => { await Promise.race([browser?.close(), new Promise((r) => setTimeout(r, 3000))]); process.exit(code) }
 
 export async function open(text, { name = 'README.md', args = [], env = {}, files = {}, size = { width: 1120, height: 900 }, dark = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'mdthis-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'ethis-e2e-'))
   const path = join(dir, name)
   if (text !== null) writeFileSync(path, text)
   for (const [f, data] of Object.entries(files)) writeFileSync(join(dir, f), data)
@@ -33,12 +33,12 @@ export async function open(text, { name = 'README.md', args = [], env = {}, file
   page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load resource/.test(m.text())) problems.push(m.text()) })
   await page.goto(url)
   await page.waitForSelector('.cm-content')
-  const doc = () => page.evaluate(() => window.__mdthis.view.state.doc.toString())
-  const cursor = () => page.evaluate(() => window.__mdthis.view.state.selection.main.head)
+  const doc = () => page.evaluate(() => window.__ethis.view.state.doc.toString())
+  const cursor = () => page.evaluate(() => window.__ethis.view.state.selection.main.head)
   /** Put the cursor after some text, the way a person would leave it. */
   const at = async (needle, end = true) => {
     await page.evaluate(([n, e]) => {
-      const v = window.__mdthis.view
+      const v = window.__ethis.view
       const i = v.state.doc.toString().indexOf(n)
       if (i < 0) throw new Error('not found: ' + n)
       v.dispatch({ selection: { anchor: i + (e ? n.length : 0) }, scrollIntoView: true })

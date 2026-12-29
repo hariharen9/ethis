@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { moveBlock, topBlocks, turnInto, type TurnKind } from '../src/editor/blocks'
 import { deleteBack, deleteForward, enter, indent, outdent, softEnter } from '../src/editor/commands'
 import { toggleMark, type Mark } from '../src/editor/inline'
-import { mdthisLanguage } from '../src/editor/language'
+import { ethisLanguage } from '../src/editor/language'
 import { drawn, liveView } from '../src/editor/live'
 
 // Whatever someone does in one block, every line of the blocks further away must survive exactly.
@@ -17,7 +17,7 @@ test('random commands never crash and never touch distant lines', () => {
   const kinds: TurnKind[] = ['text', 'h1', 'h2', 'bullet', 'number', 'todo', 'quote', 'callout', 'code']
   let changed = 0
   for (let i = 0; i < 1500; i++) {
-    let state = EditorState.create({ doc, extensions: [mdthisLanguage(), liveView] })
+    let state = EditorState.create({ doc, extensions: [ethisLanguage(), liveView] })
     const blocks = topBlocks(state)
     const b = rnd(blocks.length)
     const at = blocks[b].from + rnd(blocks[b].to - blocks[b].from + 1)
@@ -43,7 +43,7 @@ test('random commands never crash and never touch distant lines', () => {
 test('moving blocks keeps every line', () => {
   const doc = readFileSync('../testdata/tour.md', 'utf8').replace(/\r\n/g, '\n')
   const sorted = (s: string) => s.split('\n').filter((l) => l.trim()).sort()
-  const start = EditorState.create({ doc, extensions: [mdthisLanguage(), liveView] })
+  const start = EditorState.create({ doc, extensions: [ethisLanguage(), liveView] })
   const n = topBlocks(start).length
   for (let a = 0; a < n; a++) for (let to = 0; to <= n; to += 3) {
     const spec = moveBlock(start, topBlocks(start)[a], to)

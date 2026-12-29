@@ -1,5 +1,5 @@
 import { EditorSelection, EditorState, type Transaction, type TransactionSpec } from '@codemirror/state'
-import { mdthisLanguage } from '../src/editor/language'
+import { ethisLanguage } from '../src/editor/language'
 import { protectMarks, pendingMarks } from '../src/editor/inline'
 
 /** "‸" is the cursor; "«" and "»" are the two ends of a selection. */
@@ -12,7 +12,7 @@ export function mk(marked: string, extra: any[] = []): EditorState {
   return EditorState.create({
     doc,
     selection: EditorSelection.single(Math.max(a, 0), Math.max(h, 0)),
-    extensions: [mdthisLanguage(), pendingMarks, protectMarks, ...extra],
+    extensions: [ethisLanguage(), pendingMarks, protectMarks, ...extra],
   })
 }
 

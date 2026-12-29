@@ -1,4 +1,4 @@
-// Package source reads and writes the documents mdthis can edit.
+// Package source reads and writes the documents ethis can edit.
 package source
 
 import (
@@ -18,7 +18,7 @@ import (
 )
 
 // ErrEncoding means the text would be damaged by a round trip through the editor.
-var ErrEncoding = errors.New("this file is not UTF-8 text, so mdthis could not save it back safely. Convert it to UTF-8 first")
+var ErrEncoding = errors.New("this file is not UTF-8 text, so ethis could not save it back safely. Convert it to UTF-8 first")
 
 // Info describes a document to the page.
 type Info struct {
@@ -74,7 +74,7 @@ func OpenFile(path string) (*File, error) {
 	if err == nil && st.IsDir() {
 		readme := readmeIn(path)
 		if readme == "" {
-			return nil, fmt.Errorf("%s is a folder without a README.md. Name a file, for example: mdthis %s", path, filepath.Join(path, "README.md"))
+			return nil, fmt.Errorf("%s is a folder without a README.md. Name a file, for example: ethis %s", path, filepath.Join(path, "README.md"))
 		}
 		path = readme
 	}
@@ -132,7 +132,7 @@ func (f *File) Save(b []byte) ([]byte, error) {
 			return nil, fmt.Errorf("%s is read-only", f.info.Name)
 		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(f.Path), ".mdthis-*")
+	tmp, err := os.CreateTemp(filepath.Dir(f.Path), ".ethis-*")
 	if err != nil {
 		// The folder may be read-only while the file itself is not.
 		return b, os.WriteFile(f.Path, b, mode)

@@ -170,6 +170,9 @@
 .is-raw .cm-gutters { background: none; border: 0; color: var(--ink-faint); opacity: 0.7; padding-left: 14px }
 .is-raw .cm-activeLine { background: color-mix(in srgb, var(--panel) 60%, transparent) }
 .is-raw .cm-activeLineGutter { background: none; color: var(--ink) }
+.is-code .cm-matchingBracket { background: color-mix(in srgb, var(--nonphoto) 38%, transparent); outline: 1px solid color-mix(in srgb, var(--pencil) 45%, transparent); border-radius: 2px }
+.is-code .cm-foldGutter .cm-gutterElement { padding: 0 4px; cursor: pointer; color: var(--ink-faint) }
+.is-code .cm-foldGutter .cm-gutterElement:hover { color: var(--pencil) }
 .src-mark { color: var(--pencil) } .src-head, .src-strong { font-weight: 700 } .src-em { font-style: italic } .src-link { color: var(--pencil) } .src-code { color: var(--green) }
 
 /* ---------- review ---------- */

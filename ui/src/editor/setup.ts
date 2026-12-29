@@ -1,16 +1,16 @@
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore, insertNewlineAndIndent } from '@codemirror/commands'
 import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { bracketMatching, foldGutter, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Prec, type Extension, type StateCommand } from '@codemirror/state'
-import { drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view'
+import { drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { nudgeBlock, topBlocks, turnInto, type TurnKind } from './blocks'
 import { deleteBack, deleteForward, enter, hardBreaks, indent, outdent, rawAt, selectAllInBlock, softEnter } from './commands'
 import { blockHandles, changeBars, changes, originalText } from './handles'
 import { editorHost, type EditorHost } from './host'
 import { linkAt, pendingMarks, protectMarks, toggleMark, typeSpec } from './inline'
-import { mdthisLanguage } from './language'
+import { detectLanguage, ethisLanguage } from './language'
 import { lineStart } from './lines'
 import { liveView } from './live'
 import { down, left, right, snapCursor, up, wordLeft, wordRight } from './nav'
@@ -103,12 +103,17 @@ const rich: Extension = [
 ]
 const plain: Extension = [
   keymap.of([{ key: 'Enter', run: (v) => insertNewlineContinueMarkup(v) || insertNewlineAndIndent(v) }, { key: 'Tab', run: indentMore, shift: indentLess }]),
-  lineNumbers(), highlightActiveLine(), Prec.high(syntaxHighlighting(source)),
+  lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), Prec.high(syntaxHighlighting(source)),
   EditorView.editorAttributes.of({ class: 'is-raw' }),
 ]
+const codeMode: Extension = [
+  keymap.of([{ key: 'Enter', run: insertNewlineAndIndent }, { key: 'Tab', run: indentMore, shift: indentLess }]),
+  lineNumbers(), foldGutter(), bracketMatching(), highlightActiveLine(), highlightActiveLineGutter(),
+  EditorView.editorAttributes.of({ class: 'is-raw is-code' }),
+]
 
-export const readView: Extension = [mdthisLanguage(), liveView, syntaxHighlighting(code), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.editorAttributes.of({ class: 'is-rich is-still' })]
-export const readRaw: Extension = [mdthisLanguage(), syntaxHighlighting(code), syntaxHighlighting(source), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.editorAttributes.of({ class: 'is-raw is-still' })]
+export const readView: Extension = [ethisLanguage(), liveView, syntaxHighlighting(code), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.editorAttributes.of({ class: 'is-rich is-still' })]
+export const readRaw: Extension = [ethisLanguage(), syntaxHighlighting(code), syntaxHighlighting(source), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), EditorView.editorAttributes.of({ class: 'is-raw is-still' })]
 
 /** Marks edits that come from disk or a reload rather than the person. */
 export const outside = Annotation.define<boolean>()
@@ -119,19 +124,34 @@ function firstText(state: EditorState): number {
   return b ? lineStart(state, state.doc.lineAt(b.from)).pos : 0
 }
 
-export interface Editor { view: EditorView; setRaw(raw: boolean): void }
+export interface Editor { view: EditorView; setRaw(raw: boolean): void; setFile(name: string, isCode: boolean): void }
 export function createEditor(o: {
-  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; breaks: boolean; onUpdate: (view: EditorView) => void
+  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; isCode?: boolean; name?: string; breaks: boolean; onUpdate: (view: EditorView) => void
 }): Editor {
   const mode = new Compartment()
+  const lang = new Compartment()
+  let loadId = 0
+  const loadFileLang = (name: string, isCode: boolean) => {
+    const id = ++loadId
+    if (!isCode) {
+      view.dispatch({ effects: lang.reconfigure(ethisLanguage()) })
+      return
+    }
+    const desc = detectLanguage(name)
+    view.dispatch({ effects: lang.reconfigure([]) })
+    if (!desc) return
+    void desc.load().then((support) => {
+      if (id === loadId && view.dom.isConnected) view.dispatch({ effects: lang.reconfigure(support) })
+    })
+  }
   const view = new EditorView({
     parent: o.parent,
     state: EditorState.create({
       doc: o.doc,
       extensions: [
         history({ newGroupDelay: 400 }), drawSelection(), dropCursor(), EditorView.lineWrapping,
-        mdthisLanguage(), syntaxHighlighting(code), hardBreaks.of(o.breaks), editorHost.of(o.host),
-        mode.of(o.raw ? plain : rich),
+        lang.of(o.isCode ? [] : ethisLanguage()), syntaxHighlighting(code), hardBreaks.of(o.breaks), editorHost.of(o.host),
+        mode.of(o.isCode ? codeMode : o.raw ? plain : rich),
         originalText.of(o.original), changes, changeBars,
         search({ top: true }), highlightSelectionMatches({ minSelectionLength: 3 }),
         keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap.filter((k) => k.key !== 'Mod-Enter' && k.key !== 'Mod-/')]),
@@ -141,12 +161,17 @@ export function createEditor(o: {
       ],
     }),
   })
-  if (!o.raw) view.dispatch({ selection: { anchor: firstText(view.state) } })
+  if (o.isCode && o.name) loadFileLang(o.name, true)
+  else if (!o.raw) view.dispatch({ selection: { anchor: firstText(view.state) } })
   return {
     view,
     setRaw: (raw) => {
       view.dispatch({ effects: mode.reconfigure(raw ? plain : rich), selection: { anchor: view.state.selection.main.head }, scrollIntoView: true })
       view.focus()
+    },
+    setFile: (name, isCode) => {
+      view.dispatch({ effects: mode.reconfigure(isCode ? codeMode : rich) })
+      loadFileLang(name, isCode)
     },
   }
 }

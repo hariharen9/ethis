@@ -11,7 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/hariharen9/mdthis/internal/source"
+	"github.com/hariharen9/ethis/internal/source"
 )
 
 type fixture struct {
@@ -29,7 +29,7 @@ func start(t *testing.T, text string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ui := fstest.MapFS{"index.html": {Data: []byte(`<meta name="mdthis" content="web" />`)}, "x.js": {Data: []byte("1")}}
+	ui := fstest.MapFS{"index.html": {Data: []byte(`<meta name="ethis" content="web" />`)}, "x.js": {Data: []byte("1")}}
 	s, err := New(src, ui)
 	if err != nil {
 		t.Fatal(err)

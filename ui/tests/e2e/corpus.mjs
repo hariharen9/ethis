@@ -40,7 +40,7 @@ await Promise.all(Array.from({ length: 5 }, async () => {
       })
       if ((await e.page.locator('.count').innerText()) !== 'No changes') fail('changed on open')
       const line = await e.page.evaluate(() => {
-        const v = window.__mdthis.view, d = v.state.doc
+        const v = window.__ethis.view, d = v.state.doc
         for (let n = Math.ceil(d.lines / 2); n <= d.lines; n++) {
           const l = d.line(n)
           if (/^[A-Z][a-z]+ [a-z ]{8,}/.test(l.text)) { v.dispatch({ selection: { anchor: l.from + 4 } }); v.focus(); return n }

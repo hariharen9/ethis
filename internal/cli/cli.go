@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hariharen9/mdthis/internal/source"
+	"github.com/hariharen9/ethis/internal/source"
 )
 
 // Options is what the person asked for.
@@ -22,16 +22,17 @@ type Options struct {
 	Version bool
 }
 
-// Help is the text of mdthis --help.
-const Help = `Edit Markdown like a document. Only what you touch changes.
+// Help is the text of ethis --help.
+const Help = `Edit any text file cleanly from the terminal. Only what you touch changes.
 
-  mdthis README.md        Edit a file, then return here when you close it
-  mdthis                  Edit the README.md in this folder
-  mdthis pr 42            Edit a pull request description (needs gh)
-  mdthis pr               ...of the current branch
-  mdthis issue 17         Edit an issue description
-  mdthis <GitHub link>    Edit the pull request or issue at that address
-  some-command | mdthis - Edit piped text and print the result
+  ethis file.go           Edit a code, config, or text file
+  ethis README.md         Edit Markdown like a document
+  ethis                   Edit the README.md in this folder
+  ethis pr 42             Edit a pull request description (needs gh)
+  ethis pr                ...of the current branch
+  ethis issue 17          Edit an issue description
+  ethis <GitHub link>     Edit the pull request or issue at that address
+  some-command | ethis -  Edit piped text and print the result
 
 Options
   --diff                  Print what you changed as a diff
@@ -41,8 +42,8 @@ Options
   --version, --help
 
 Use it as your editor
-  gh config set editor mdthis
-  git config --global core.editor mdthis
+  gh config set editor ethis
+  git config --global core.editor ethis
 
 Exit code: 0 saved or unchanged, 1 closed with edits unsaved, 2 could not run.
 `
@@ -82,7 +83,7 @@ func Parse(args []string) (Options, error) {
 			}
 			o.Repo = value
 		default:
-			return o, fmt.Errorf("unknown option %s. See mdthis --help", a)
+			return o, fmt.Errorf("unknown option %s. See ethis --help", a)
 		}
 	}
 	if o.Help || o.Version {
@@ -104,7 +105,7 @@ func Parse(args []string) (Options, error) {
 			}
 			words = words[1:]
 		} else if o.Kind == "issue" {
-			return o, errors.New("which issue? For example: mdthis issue 17")
+			return o, errors.New("which issue? For example: ethis issue 17")
 		}
 	default:
 		o.Kind, o.Target = "file", words[0]
@@ -114,7 +115,7 @@ func Parse(args []string) (Options, error) {
 		words = words[1:]
 	}
 	if len(words) > 0 {
-		return o, errors.New("mdthis edits one document at a time")
+		return o, errors.New("ethis edits one document at a time")
 	}
 	if o.Repo != "" && (o.Kind == "file" || o.Kind == "stdin") {
 		return o, errors.New("--repo only applies to pr and issue")

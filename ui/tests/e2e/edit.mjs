@@ -34,7 +34,7 @@ test('saving right after a keystroke includes it', async () => {
     const e = await open('hello\n')
     // Both events land in the same frame, before the screen has caught up.
     await e.page.evaluate((k) => {
-      const v = window.__mdthis.view
+      const v = window.__ethis.view
       v.dispatch({ changes: { from: 5, insert: '!' }, userEvent: 'input.type' })
       v.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key: k.split('+')[1], ctrlKey: true, bubbles: true, cancelable: true }))
     }, key)
@@ -163,7 +163,7 @@ test('a file changed elsewhere is never overwritten', async () => {
   const e = await open('one\n\ntwo\n\nthree\n')
   await e.page.waitForTimeout(200)
   writeFileSync(e.path, 'one\n\ntwo\n\nTHREE\n')
-  await e.page.waitForFunction(() => window.__mdthis.view.state.doc.toString().includes('THREE'), null, { timeout: 5000 })
+  await e.page.waitForFunction(() => window.__ethis.view.state.doc.toString().includes('THREE'), null, { timeout: 5000 })
   await e.at('one'); await e.type(' mine'); await e.page.waitForSelector('.dot')
   writeFileSync(e.path, 'one\n\ntwo theirs\n\nTHREE\n')
   await e.page.click('dialog >> text=Keep both', { timeout: 5000 })
@@ -193,7 +193,7 @@ test('closing a big file keeps the very last keystroke', async () => {
   const text = 'line of text é\n'.repeat(9000)
   const e = await open(text)
   await e.page.waitForTimeout(300)
-  await e.page.evaluate(() => { const v = window.__mdthis.view; for (const c of 'last') v.dispatch({ changes: { from: 4, insert: c }, userEvent: 'input.type' }) })
+  await e.page.evaluate(() => { const v = window.__ethis.view; for (const c of 'last') v.dispatch({ changes: { from: 4, insert: c }, userEvent: 'input.type' }) })
   await e.page.waitForTimeout(30)
   await e.page.close({ runBeforeUnload: false })
   assert.equal(await e.exit, 1)
@@ -233,7 +233,7 @@ test('paste from a web page, and a screenshot', async () => {
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob(['<h2>Hi</h2><ul><li>a <b>b</b></li></ul>'], { type: 'text/html' }), 'text/plain': new Blob(['Hi a b'], { type: 'text/plain' }) })])
   })
   await e.keys('Control+v')
-  await e.page.waitForFunction(() => window.__mdthis.view.state.doc.toString().includes('**b**'))
+  await e.page.waitForFunction(() => window.__ethis.view.state.doc.toString().includes('**b**'))
   assert.equal(await e.doc(), 'start\n\n## Hi\n\n- a **b**\n')
   await e.page.evaluate(async () => {
     const c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 })
@@ -241,7 +241,7 @@ test('paste from a web page, and a screenshot', async () => {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': await new Promise((r) => c.toBlob(r)) })])
   })
   await e.at('start'); await e.keys('Control+v')
-  await e.page.waitForFunction(() => /!\[\]\(images\/readme-/.test(window.__mdthis.view.state.doc.toString()))
+  await e.page.waitForFunction(() => /!\[\]\(images\/readme-/.test(window.__ethis.view.state.doc.toString()))
   await e.page.waitForFunction(() => document.querySelector('.md-img img')?.naturalWidth === 8)
   await e.close()
 })

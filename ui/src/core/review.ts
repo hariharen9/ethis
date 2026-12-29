@@ -1,13 +1,13 @@
 import { EditorState } from '@codemirror/state'
 import { blockAt } from '../editor/blocks'
-import { mdthisLanguage } from '../editor/language'
+import { ethisLanguage } from '../editor/language'
 import { lineHunks, wordDiff, type Hunk, type Range } from './merge'
 
 export interface Side { text: string; from: number; to: number; marks: Range[] }
 /** One change to show and undo. Ranges are offsets into the old and new text. */
 export interface Change { section: string; line: number; old: Side; now: Side; undo: { from: number; to: number; insert: string } }
 
-const parse = (doc: string) => EditorState.create({ doc, extensions: mdthisLanguage() })
+const parse = (doc: string) => EditorState.create({ doc, extensions: ethisLanguage() })
 
 /** Grow a line range to whole blocks, so each side can be drawn on its own. */
 function grow(state: EditorState, a: number, b: number): { from: number; to: number } | null {

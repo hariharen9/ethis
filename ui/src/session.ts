@@ -163,16 +163,16 @@ export interface WebSession extends Session { open(): Promise<boolean>; take(fil
 /** Hold a name for as long as this tab is open. False when another tab has it. */
 const claim = (id: string, wait: number) => new Promise<boolean>((done) => {
   const hold = (lock: unknown) => { done(!!lock); return lock ? new Promise<void>(() => {}) : undefined }
-  const name = `mdthis:${id}`
+  const name = `ethis:${id}`
   void (wait ? navigator.locks.request(name, { signal: AbortSignal.timeout(wait) }, hold) : navigator.locks.request(name, { ifAvailable: true }, hold)).catch(() => done(false))
 })
 
 /** Where this tab keeps unsaved text. A new tab takes over the text of one that was closed. */
 async function draftKey(): Promise<string> {
-  const PRE = 'mdthis-draft:'
+  const PRE = 'ethis-draft:'
   let id = ''
   try {
-    const mine = sessionStorage.getItem('mdthis-tab')
+    const mine = sessionStorage.getItem('ethis-tab')
     if (!navigator.locks) id = mine ?? ''
     // After a reload the old page can take a moment to let go of its name.
     else if (mine && await claim(mine, 1000)) id = mine
@@ -181,7 +181,7 @@ async function draftKey(): Promise<string> {
       id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
       if (navigator.locks) await claim(id, 0)
     }
-    sessionStorage.setItem('mdthis-tab', id)
+    sessionStorage.setItem('ethis-tab', id)
   } catch { /* storage is turned off */ }
   return PRE + id
 }
@@ -234,7 +234,7 @@ export async function webSession(): Promise<WebSession> {
       return { ok: true }
     },
     resolve: (src) => (absolute(src) ? src : ''),
-    saveImage: async () => { throw new Error('Pasted images need a folder to go in. Open the file with mdthis in your terminal, or link to an image online.') },
+    saveImage: async () => { throw new Error('Pasted images need a folder to go in. Open the file with ethis in your terminal, or link to an image online.') },
     close: async () => {},
     draft(raw, base) {
       if (raw === null) return forget()
@@ -254,14 +254,14 @@ export async function webSession(): Promise<WebSession> {
     async open() {
       if ('showOpenFilePicker' in window) {
         let h
-        try { [h] = await (window as any).showOpenFilePicker({ types: [{ description: 'Markdown and text', accept: { 'text/markdown': ['.md', '.markdown', '.mdx', '.txt'] } }] }) } catch { return false }
+        try { [h] = await (window as any).showOpenFilePicker({ excludeAcceptAllOption: false, types: [{ description: 'Text, code, and Markdown', accept: { 'text/plain': ['.md', '.markdown', '.mdx', '.txt', '.go', '.ts', '.tsx', '.js', '.jsx', '.py', '.rs', '.json', '.yaml', '.yml', '.toml', '.sql', '.sh', '.css', '.html', '.xml', '.log'] } }] }) } catch { return false }
         await s.take(await h.getFile(), h)
         return true
       }
       return new Promise((done) => {
         const i = document.createElement('input')
         i.type = 'file'
-        i.accept = '.md,.markdown,.mdx,.txt,text/markdown,text/plain'
+        i.accept = '.md,.markdown,.mdx,.txt,.go,.ts,.tsx,.js,.jsx,.py,.rs,.json,.yaml,.yml,.toml,.sql,.sh,.css,.html,.xml,.log,text/*'
         i.onchange = async () => { if (i.files?.[0]) await s.take(i.files[0]); done(!!i.files?.[0]) }
         i.click()
       })

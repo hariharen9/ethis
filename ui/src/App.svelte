@@ -12,6 +12,7 @@
   import { insertImages, pasteSpec } from './editor/paste'
   import { imageParts } from './editor/render'
   import { atomAt } from './editor/inline'
+  import { detectLanguage } from './editor/language'
   import { createEditor, openLinkEditor, outside, type Editor } from './editor/setup'
   import { closeSlash, runSlash, slash, type SlashItem } from './editor/slash'
   import { topBlocks } from './editor/blocks'
@@ -47,6 +48,10 @@
   let count = $state(0)
   let words = $state(0)
   let showRaw = $state(s.raw)
+  let isCode = $state(s.raw)
+  const MD_EXT = /\.(md|markdown|mdx|mdown|mkd|mkdn|mdc|qmd)$/i
+  const isMdName = (n: string) => MD_EXT.test(n)
+  const langLabel = $derived(isCode ? (detectLanguage(name)?.name ?? 'Plain text') : '')
   let busy = $state(false)
   let ended = $state<'' | 'saved' | 'closed' | 'lost'>('')
   let toast = $state<{ text: string; bad: boolean } | null>(null)
@@ -241,7 +246,7 @@
   function setTheme() {
     const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
     document.documentElement.dataset.theme = dark ? 'light' : 'dark'
-    try { localStorage.setItem('mdthis-theme', dark ? 'light' : 'dark') } catch { /* private window */ }
+    try { localStorage.setItem('ethis-theme', dark ? 'light' : 'dark') } catch { /* private window */ }
   }
 
   const rawNow = () => closeText(src, view.state.doc.toString())
@@ -249,18 +254,28 @@
   function moreMenu(e: MouseEvent) {
     const copy = (f: () => Promise<void>) => () => f().then(() => say('Copied'), fail)
     const exp = import('./export')
-    const items: MenuItem[] = [
-      { label: 'Copy Markdown', icon: 'copy', run: copy(() => navigator.clipboard.writeText(text)) },
-      { label: 'Copy for Word or email', icon: 'file', run: copy(async () => (await exp).copyRich(text)) },
-      { label: 'Download Markdown', icon: 'download', section: true, run: async () => (await exp).download(/\.\w+$/.test(name) ? name : `${base()}.md`, rawNow(), 'text/markdown') },
-      { label: 'Export as HTML', icon: 'code', run: async () => { const x = await exp; x.download(`${base()}.html`, await x.toPage(text, base()), 'text/html') } },
-      { label: 'Print or save as PDF', icon: 'print', run: async () => (await exp).print(text, base()) },
-      { label: 'Find', icon: 'search', hint: `${mod}F`, section: true, run: () => { view.focus(); openSearchPanel(view) } },
-      { label: 'Keyboard shortcuts', icon: 'info', run: () => (shortcuts = true) },
-      { label: 'Switch light or dark', icon: 'moon', run: setTheme },
-      ...(web ? [{ label: 'New document', icon: 'plus', section: true, run: () => replaceDoc(() => { web.fresh('Untitled.md', ''); return Promise.resolve(true) }) }]
-        : dirty ? [{ label: 'Discard changes and close', icon: 'trash', danger: true, section: true, run: () => (discarding = true) }] : []),
-    ]
+    const items: MenuItem[] = isCode
+      ? [
+          { label: 'Copy text', icon: 'copy', run: copy(() => navigator.clipboard.writeText(text)) },
+          { label: 'Download', icon: 'download', section: true, run: async () => (await exp).download(name, rawNow(), 'text/plain') },
+          { label: 'Find', icon: 'search', hint: `${mod}F`, section: true, run: () => { view.focus(); openSearchPanel(view) } },
+          { label: 'Keyboard shortcuts', icon: 'info', run: () => (shortcuts = true) },
+          { label: 'Switch light or dark', icon: 'moon', run: setTheme },
+          ...(web ? [{ label: 'New document', icon: 'plus', section: true, run: () => replaceDoc(() => { web.fresh('Untitled.md', ''); return Promise.resolve(true) }) }]
+            : dirty ? [{ label: 'Discard changes and close', icon: 'trash', danger: true, section: true, run: () => (discarding = true) }] : []),
+        ]
+      : [
+          { label: 'Copy Markdown', icon: 'copy', run: copy(() => navigator.clipboard.writeText(text)) },
+          { label: 'Copy for Word or email', icon: 'file', run: copy(async () => (await exp).copyRich(text)) },
+          { label: 'Download Markdown', icon: 'download', section: true, run: async () => (await exp).download(/\.\w+$/.test(name) ? name : `${base()}.md`, rawNow(), 'text/markdown') },
+          { label: 'Export as HTML', icon: 'code', run: async () => { const x = await exp; x.download(`${base()}.html`, await x.toPage(text, base()), 'text/html') } },
+          { label: 'Print or save as PDF', icon: 'print', run: async () => (await exp).print(text, base()) },
+          { label: 'Find', icon: 'search', hint: `${mod}F`, section: true, run: () => { view.focus(); openSearchPanel(view) } },
+          { label: 'Keyboard shortcuts', icon: 'info', run: () => (shortcuts = true) },
+          { label: 'Switch light or dark', icon: 'moon', run: setTheme },
+          ...(web ? [{ label: 'New document', icon: 'plus', section: true, run: () => replaceDoc(() => { web.fresh('Untitled.md', ''); return Promise.resolve(true) }) }]
+            : dirty ? [{ label: 'Discard changes and close', icon: 'trash', danger: true, section: true, run: () => (discarding = true) }] : []),
+        ]
     menu = { anchor: (e.currentTarget as HTMLElement).getBoundingClientRect(), items, align: 'right' }
   }
   function outline(e: MouseEvent) {
@@ -285,6 +300,11 @@
       name = s.name
       src = openText(raw)
       original = src.text
+      const nextCode = s.kind === 'web' && !isMdName(name)
+      isCode = nextCode
+      showRaw = nextCode
+      editor.setFile(name, nextCode)
+      document.title = `${name} - ethis`
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: src.text }, selection: { anchor: 0 }, effects: setOriginal.of(original), annotations: exact.of(true) })
       view.scrollDOM.scrollTop = 0
       s.draft(null, base_)
@@ -325,7 +345,7 @@
     if (k === 's') { e.preventDefault(); void saveOnly() }
     else if (k === 'f') { e.preventDefault(); openSearchPanel(view) }
     else if (k === 'enter' && !web) { e.preventDefault(); void finish() }
-    else if (k === '/') { e.preventDefault(); setRaw(!showRaw) }
+    else if (k === '/') { e.preventDefault(); if (!isCode) setRaw(!showRaw) }
     else if (k === 'o' && web) { e.preventDefault(); void replaceDoc(web.open) }
     else if ((k === 'z' || k === 'y') && e.target === document.body) { e.preventDefault(); (k === 'y' || e.shiftKey ? redo : undo)(view) }
   }
@@ -333,14 +353,14 @@
   onMount(() => {
     original = src.text
     editor = createEditor({
-      parent: host_, doc: recovered !== undefined ? openText(recovered).text : src.text, original, host, raw: s.raw, breaks: s.breaks, onUpdate: later,
+      parent: host_, doc: recovered !== undefined ? openText(recovered).text : src.text, original, host, raw: s.raw, isCode: s.raw, name: s.name, breaks: s.breaks, onUpdate: later,
     })
     view = editor.view
     view.dom.addEventListener('cellupdate', later)
-    ;(window as any).__mdthis = { view }
+    ;(window as any).__ethis = { view }
     refresh()
     view.focus()
-    document.title = `${name} - mdthis`
+    document.title = `${name} - ethis`
     if (recovered !== undefined) say('Your unsaved edits are back')
     // Before the session's own listener, so the last keystroke is in what it sends.
     const flush = () => refresh()
@@ -377,7 +397,7 @@
 
 <div class="app" inert={!!ended}>
   <header class="top">
-    <button type="button" class="tool" title="Jump to a heading" aria-label="Jump to a heading" onclick={outline}><Icon name="outline" /></button>
+    {#if !isCode}<button type="button" class="tool" title="Jump to a heading" aria-label="Jump to a heading" onclick={outline}><Icon name="outline" /></button>{/if}
     <div class="where">
       {#if s.place && s.url}<a href={s.url} target="_blank" rel="noreferrer noopener" title="Open on GitHub">{s.place} #{s.number}</a>{:else if s.place}<span class="folder" title={s.place}>{s.place}</span>{/if}
       <h1 title={name}>{name}</h1>
@@ -386,10 +406,14 @@
     <div class="acts">
       {#if web}<button type="button" class="plain" onclick={() => replaceDoc(web.open)}><Icon name="folder" />Open</button>{/if}
       <button type="button" class={['plain count', { has: count > 0 }]} disabled={!count} onclick={() => (reviewing = true)}>{changeLabel}</button>
-      <div class="seg" role="group" aria-label="View">
-        <button class={{ on: !showRaw }} type="button" aria-pressed={!showRaw} title="Rich page ({mod}/)" onclick={() => showRaw && setRaw(false)}>Page</button>
-        <button class={{ on: showRaw }} type="button" aria-pressed={showRaw} title="Raw Markdown ({mod}/)" onclick={() => !showRaw && setRaw(true)}>Markdown</button>
-      </div>
+      {#if isCode}
+        <span class="lang-badge" title="Detected language">{langLabel}</span>
+      {:else}
+        <div class="seg" role="group" aria-label="View">
+          <button class={{ on: !showRaw }} type="button" aria-pressed={!showRaw} title="Rich page ({mod}/)" onclick={() => showRaw && setRaw(false)}>Page</button>
+          <button class={{ on: showRaw }} type="button" aria-pressed={showRaw} title="Raw Markdown ({mod}/)" onclick={() => !showRaw && setRaw(true)}>Markdown</button>
+        </div>
+      {/if}
       <button type="button" class="tool" title="Copy, export and more" aria-label="Copy, export and more" onclick={moreMenu}><Icon name="more" /></button>
       <button type="button" class="solid" title={web ? `${mod}S` : `${mod}Enter. ${mod}S saves without closing.`} disabled={busy} onclick={finish}>{busy ? 'Saving…' : saveLabel}</button>
     </div>

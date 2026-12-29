@@ -1,13 +1,15 @@
-# To do: finish and release mdthis
+# To do: finish and release ethis
 
-Status on 2026-12-28: version 0.1.0 is built and all tests pass on Windows. Nothing is installed, committed or published.
+Status on 2026-12-29: renamed to `ethis` with syntax-highlighted code/text mode and document-wide Find (including tables). Ready to push to `github.com/hariharen9/ethis`.
 
 ## Decide first
 
 - [ ] GitHub account or organization for the repo
 - [ ] Public or private
-- [ ] License
-- [ ] Check that the name `mdthis` is free on GitHub, Scoop and Homebrew
+- [x] License (MIT)
+- [x] Name `ethis` available on GitHub, Scoop and Homebrew
+- [x] Make Find (`Ctrl+F`) show matches inside tables and folded toggles
+- [x] Set the module path in `go.mod` to `github.com/hariharen9/ethis`, update imports, and track `ui/dist` for `go install`
 
 ## Finish
 
@@ -22,7 +24,7 @@ Status on 2026-12-28: version 0.1.0 is built and all tests pass on Windows. Noth
 - [ ] `git init` and first commit
 - [ ] Create the GitHub repo and push
 - [ ] Add the license file, and a screenshot or short recording to the README
-- [ ] Set the module path in `go.mod` to the repo address (it is `mdthis` now), and update the imports
+- [x] Set the module path in `go.mod` to `github.com/hariharen9/ethis` and update imports
 - [ ] Run `test.sh` automatically on every push
 - [ ] Build downloads for Windows, Mac and Linux for each version, and publish them on GitHub Releases
 - [ ] Take the version number from the release tag (it is fixed in `main.go` now)

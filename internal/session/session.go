@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hariharen9/mdthis/internal/source"
+	"github.com/hariharen9/ethis/internal/source"
 )
 
 const maxBody = 64 << 20
@@ -203,7 +203,7 @@ func (s *Session) index(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src * data: blob:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-	io.WriteString(w, strings.Replace(string(page), `name="mdthis" content="web"`, `name="mdthis" content="terminal"`, 1))
+	io.WriteString(w, strings.Replace(string(page), `name="ethis" content="web"`, `name="ethis" content="terminal"`, 1))
 }
 
 func body(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
@@ -616,7 +616,7 @@ func (s *Session) keep(text []byte) string {
 		name = strings.ReplaceAll(filepath.Base(f.Path), "*", "_")
 	}
 	for _, dir := range s.keepIn {
-		out, err := os.CreateTemp(dir, "mdthis-unsaved-*-"+name)
+		out, err := os.CreateTemp(dir, "ethis-unsaved-*-"+name)
 		if err != nil {
 			continue
 		}

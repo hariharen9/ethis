@@ -7,7 +7,7 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { EXE, launch, open, shut } from './harness.mjs'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const temp = mkdtempSync(join(tmpdir(), 'mdthis-call-'))
+const temp = mkdtempSync(join(tmpdir(), 'ethis-call-'))
 let failed = 0
 const check = async (name, f) => { try { await f(); console.log('ok   ' + name) } catch (e) { failed++; console.log('FAIL ' + name + '\n' + e.message) } }
 const address = (p) => new Promise((ok) => { let s = ''; p.stderr.on('data', (d) => { s += d; const m = /http:\S+/.exec(s); if (m) ok(m[0]) }) })
@@ -61,7 +61,7 @@ await check('a huge file stays quick', async () => {
   const t = Date.now(); const e = await open(text); const opened = Date.now() - t
   await e.at('Install 100')
   const ms = await e.page.evaluate(async () => {
-    const v = window.__mdthis.view, all = []
+    const v = window.__ethis.view, all = []
     for (let i = 0; i < 30; i++) {
       const at = v.state.selection.main.head, t = performance.now()
       v.dispatch({ changes: { from: at, insert: 'x' }, selection: { anchor: at + 1 }, userEvent: 'input.type' })

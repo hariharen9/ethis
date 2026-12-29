@@ -8,7 +8,7 @@ import { mount } from 'svelte'
 import App from './App.svelte'
 import { terminalSession, webSession } from './session'
 
-const terminal = document.querySelector<HTMLMetaElement>('meta[name=mdthis]')!.content === 'terminal'
+const terminal = document.querySelector<HTMLMetaElement>('meta[name=ethis]')!.content === 'terminal'
 const target = document.getElementById('app')!
 try {
   const session = await (terminal ? terminalSession() : webSession())

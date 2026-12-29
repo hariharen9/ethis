@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { EditorState } from '@codemirror/state'
 import type { DecorationSet } from '@codemirror/view'
 import { expect, test } from 'vitest'
-import { mdthisLanguage, treeOf } from '../src/editor/language'
+import { ethisLanguage, treeOf } from '../src/editor/language'
 import { draw, drawn, liveView, partial } from '../src/editor/live'
 
 const show = (set: DecorationSet) => {
@@ -21,7 +21,7 @@ test('typing redraws one block and gives the same page as redrawing everything',
   const bits = ['a', ' ', 'word', '*', '`', '$', '<', '#', '- ', '> ', '|', '[', '](x)', '\\', '&amp;', '!', '**b**', '\n', '~~~', '1. ']
   let quick = 0
   for (let round = 0; round < 40; round++) {
-    let state = EditorState.create({ doc, extensions: [mdthisLanguage(), liveView] })
+    let state = EditorState.create({ doc, extensions: [ethisLanguage(), liveView] })
     state.field(drawn)
     for (let i = 0; i < 25; i++) {
       const at = rnd(state.doc.length + 1), del = rnd(4) ? 0 : Math.min(rnd(3), state.doc.length - at)

@@ -1,5 +1,5 @@
 import { commonmarkLanguage, markdown } from '@codemirror/lang-markdown'
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, LanguageDescription, syntaxTree } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
@@ -65,7 +65,7 @@ export const Maths: MarkdownConfig = {
   }],
 }
 
-export const mdthisLanguage = () => markdown({
+export const ethisLanguage = () => markdown({
   base: commonmarkLanguage,
   extensions: [GFM, FrontMatter, Maths],
   codeLanguages: languages,
@@ -73,6 +73,11 @@ export const mdthisLanguage = () => markdown({
   completeHTMLTags: false,
   pasteURLAsLink: false,
 })
+
+/** Find a CodeMirror language description for a file name (e.g. "main.go", "Dockerfile", ".env"). */
+export function detectLanguage(filename: string): LanguageDescription | null {
+  return LanguageDescription.matchFilename(languages, filename)
+}
 
 const trees = new WeakMap<EditorState, { tree: Tree; tried: boolean }>()
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { ensureSyntaxTree } from '@codemirror/language'
+import { detectLanguage } from '../src/editor/language'
 import { mk } from './helpers'
 
 const names = (s: string) => {
@@ -24,4 +25,12 @@ test('prices are not maths', () => {
 })
 test('a single tilde pair is left as text', () => {
   expect(names('a ~b~ c')).not.toContain('Subscript')
+})
+test('detects languages for code and config filenames', () => {
+  expect(detectLanguage('main.go')?.name).toBe('Go')
+  expect(detectLanguage('app.ts')?.name).toBe('TypeScript')
+  expect(detectLanguage('config.yaml')?.name).toBe('YAML')
+  expect(detectLanguage('data.json')?.name).toBe('JSON')
+  expect(detectLanguage('Dockerfile')?.name).toBe('Dockerfile')
+  expect(detectLanguage('COMMIT_EDITMSG')).toBeNull()
 })
