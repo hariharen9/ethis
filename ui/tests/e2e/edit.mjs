@@ -422,6 +422,17 @@ test('command palette trims trailing whitespace and toggles EOL explicitly', asy
   assert.equal(e.disk(), 'alpha\nbeta\n')
   await e.close()
 })
+test('--read opens read-only with badge, banner, and blocks edits', async () => {
+  const e = await open('const x = 1\n', { name: 'app.js', args: ['--read'] })
+  await e.page.waitForSelector('.ro-badge')
+  await e.page.waitForSelector('.ro-banner')
+  assert.match(await e.page.locator('.ro-banner').innerText(), /Read-only/)
+  assert.equal(await e.page.locator('button.solid').innerText(), 'Close')
+  await e.at('1')
+  await e.type('999')
+  assert.equal(await e.doc(), 'const x = 1\n')
+  await e.close()
+})
 
 const names = Object.keys(tests).filter((n) => !only || n.includes(only))
 let failed = 0

@@ -29,6 +29,10 @@ type Info struct {
 	URL       string `json:"url,omitempty"`
 	IsNew     bool   `json:"isNew"`
 	Raw       bool   `json:"raw"`
+	ForceRaw  bool   `json:"forceRaw,omitempty"`
+	ReadOnly  bool   `json:"readOnly,omitempty"`
+	Line      int    `json:"line,omitempty"`
+	Col       int    `json:"col,omitempty"`
 	Breaks    bool   `json:"breaks"`
 	CanImages bool   `json:"canImages"`
 }

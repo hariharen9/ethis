@@ -75,11 +75,12 @@
   let previewMode = $state(false)
   const MD_EXT = /\.(md|markdown|mdx|mdown|mkd|mkdn|mdc|qmd)$/i
   const isMdName = (n: string) => MD_EXT.test(n)
-  const csvDelim = $derived(isCode ? delimiterFor(name) : null)
-  const isEnv = $derived(isCode && isEnvFile(name))
-  const previewKind = $derived<'html' | 'svg' | null>(isCode ? (/\.svg$/i.test(name) ? 'svg' : /\.html?$/i.test(name) ? 'html' : null) : null)
-  const isLog = $derived(isCode && isLogFile(name))
-  const isJson = $derived(isCode && isJsonFile(name))
+  const readOnly = !!s.readOnly
+  const csvDelim = $derived(isCode && !s.forceRaw ? delimiterFor(name) : null)
+  const isEnv = $derived(isCode && !s.forceRaw && isEnvFile(name))
+  const previewKind = $derived<'html' | 'svg' | null>(isCode && !s.forceRaw ? (/\.svg$/i.test(name) ? 'svg' : /\.html?$/i.test(name) ? 'html' : null) : null)
+  const isLog = $derived(isCode && !s.forceRaw && isLogFile(name))
+  const isJson = $derived(isCode && !s.forceRaw && !readOnly && isJsonFile(name))
   const showTable = $derived(!!csvDelim && tableMode)
   const showEnv = $derived(isEnv && envMode)
   const showPreview = $derived(!!previewKind && previewMode)
@@ -190,7 +191,7 @@
   }
 
   async function save(): Promise<boolean> {
-    if (busy || conflict) return false
+    if (readOnly || busy || conflict) return false
     // The screen may not have caught up with the last keystroke yet.
     refresh()
     if (!dirty && !(s.isNew && !text)) return true
@@ -233,6 +234,10 @@
   }
   async function finish() {
     if (web) return saveOnly()
+    if (readOnly) {
+      try { await s.close(false); ended = 'closed'; window.close() } catch (e) { fail(e) }
+      return
+    }
     refresh()
     const had = dirty
     // Typing can continue while a slow save is running.
@@ -465,9 +470,11 @@
       ...(isJson ? [{ label: 'Format JSON', icon: 'code', run: formatCurrentJson }] : []),
       { label: wrapOn ? 'Turn off word wrap' : 'Turn on word wrap', icon: 'alignleft', hint: 'Alt+Z', run: toggleWrap },
       { label: invisiblesOn ? 'Hide invisible characters' : 'Show invisible characters', icon: 'eye', run: toggleInvisibles },
-      { label: 'Trim trailing whitespace', icon: 'trash', run: trimTrailing },
-      { label: 'Convert line endings to LF (Unix)', icon: 'text', run: () => convertLineEndings('\n') },
-      { label: 'Convert line endings to CRLF (Windows)', icon: 'text', run: () => convertLineEndings('\r\n') },
+      ...(!readOnly ? [
+        { label: 'Trim trailing whitespace', icon: 'trash', run: trimTrailing },
+        { label: 'Convert line endings to LF (Unix)', icon: 'text', run: () => convertLineEndings('\n') },
+        { label: 'Convert line endings to CRLF (Windows)', icon: 'text', run: () => convertLineEndings('\r\n') },
+      ] : []),
       { label: 'Copy file path', icon: 'folder', run: copyPath },
       { label: isCode ? 'Copy text' : 'Copy Markdown', icon: 'copy', run: copy(() => navigator.clipboard.writeText(text)) },
       ...(!isCode ? [
@@ -478,8 +485,8 @@
       { label: 'Download file', icon: 'download', run: async () => (await exp).download(isCode ? name : (/\.\w+$/.test(name) ? name : `${base()}.md`), rawNow(), isCode ? 'text/plain' : 'text/markdown') },
       { label: 'Switch light or dark theme', icon: 'moon', run: setTheme },
       { label: 'Keyboard shortcuts', icon: 'info', run: () => (shortcuts = true) },
-      { label: 'Save', icon: 'check', hint: `${mod}S`, run: () => void saveOnly() },
-      ...(!web ? [{ label: 'Save and close', icon: 'check', hint: `${mod}Enter`, run: () => void finish() }] : []),
+      ...(!readOnly ? [{ label: 'Save', icon: 'check', hint: `${mod}S`, run: () => void saveOnly() }] : []),
+      ...(!web ? [{ label: readOnly ? 'Close' : 'Save and close', icon: 'check', hint: `${mod}Enter`, run: () => void finish() }] : []),
     ]
   })
 
@@ -514,10 +521,12 @@
   }
 
   function applyCsvChange(ch: DelimitedChange) {
+    if (readOnly) return
     view.dispatch({ changes: ch, annotations: exact.of(true), userEvent: 'input.table' })
     refresh()
   }
   function applyEnvChange(ch: EnvChange) {
+    if (readOnly) return
     view.dispatch({ changes: ch, annotations: exact.of(true), userEvent: 'input.env' })
     refresh()
   }
@@ -550,11 +559,17 @@
   onMount(() => {
     original = src.text
     editor = createEditor({
-      parent: host_, doc: recovered !== undefined ? openText(recovered).text : src.text, original, host, raw: s.raw, isCode: s.raw, name: s.name, breaks: s.breaks, onUpdate: later, onLint: (i) => (lintIssue = i),
+      parent: host_, doc: recovered !== undefined ? openText(recovered).text : src.text, original, host, raw: s.raw, isCode: s.raw, readOnly, name: s.name, breaks: s.breaks, onUpdate: later, onLint: (i) => (lintIssue = i),
     })
     view = editor.view
     view.dom.addEventListener('cellupdate', later)
     ;(window as any).__ethis = { view }
+    if (s.line && s.line > 0) {
+      const ln = Math.min(Math.max(1, s.line), view.state.doc.lines)
+      const line = view.state.doc.line(ln)
+      const col = s.col && s.col > 0 ? Math.min(s.col - 1, line.length) : 0
+      view.dispatch({ selection: { anchor: line.from + col }, scrollIntoView: true })
+    }
     refresh()
     view.focus()
     document.title = `${name} - ethis`
@@ -569,7 +584,7 @@
     return () => { removeEventListener('beforeunload', leave); removeEventListener('pagehide', flush); view.destroy() }
   })
 
-  const saveLabel = $derived(web ? ('showSaveFilePicker' in window ? 'Save' : 'Download') : !dirty ? 'Close' : onGitHub ? 'Update and close' : 'Save and close')
+  const saveLabel = $derived(web ? ('showSaveFilePicker' in window ? 'Save' : 'Download') : (readOnly || !dirty) ? 'Close' : onGitHub ? 'Update and close' : 'Save and close')
   const changeLabel = $derived(count === 0 ? 'No changes' : count === 1 ? '1 change' : `${count} changes`)
 </script>
 
@@ -598,6 +613,7 @@
     <div class="where">
       {#if s.place && s.url}<a href={s.url} target="_blank" rel="noreferrer noopener" title="Open on GitHub">{s.place} #{s.number}</a>{:else if s.place}<span class="folder" title={s.place}>{s.place}</span>{/if}
       <h1 title={name}>{name}</h1>
+      {#if readOnly}<span class="ro-badge" title="Opened with --read"><Icon name="lock" />Read-only</span>{/if}
       {#if dirty}<span class="dot" title="Not saved yet" role="img" aria-label="Not saved yet"></span>{/if}
     </div>
     <div class="acts">
@@ -631,6 +647,9 @@
       <button type="button" class="solid" title={web ? `${mod}S` : `${mod}Enter. ${mod}S saves without closing.`} disabled={busy} onclick={finish}>{busy ? 'Saving…' : saveLabel}</button>
     </div>
   </header>
+  {#if readOnly}
+    <div class="ro-banner" role="status"><Icon name="lock" /><span>Read-only mode — changes are disabled</span></div>
+  {/if}
   {#if lintIssue}
     <button type="button" class="lint-bar" onclick={jumpToLint}>
       <strong>Line {lintIssue.line}:</strong> {lintIssue.message}
@@ -650,6 +669,7 @@
     {/if}
   </main>
   <footer class="status" aria-live="off">
+    {#if readOnly}<span class="st-pill is-static" title="Opened with --read">Read-only</span>{/if}
     {#if !isCode}<span class="st-item">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>{/if}
     <button type="button" class="st-pill" title="Go to line ({mod}G)" onclick={openGoto}>Ln {cursorLine}, Col {cursorCol}</button>
     <button type="button" class="st-pill" title="Line endings (click to convert)" onclick={eolMenu}>{eolName}</button>

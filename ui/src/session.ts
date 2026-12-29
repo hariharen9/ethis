@@ -11,6 +11,10 @@ export interface Session {
   url?: string
   isNew: boolean
   raw: boolean
+  forceRaw?: boolean
+  readOnly?: boolean
+  line?: number
+  col?: number
   breaks: boolean
   canImages: boolean
   load(): Promise<string>

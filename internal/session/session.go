@@ -54,6 +54,7 @@ type Session struct {
 
 	byeGrace, dropGrace, poll time.Duration
 	keepIn                    []string // folders to try for unsaved text
+	info                      source.Info
 
 	mu     sync.Mutex
 	saveMu sync.Mutex
@@ -85,10 +86,28 @@ func New(src source.Source, ui fs.FS) (*Session, error) {
 	rand.Read(b)
 	home, _ := os.UserHomeDir()
 	return &Session{
-		src: src, ui: ui, ln: ln, token: hex.EncodeToString(b), before: text, now: text, seen: [][]byte{text}, keepIn: []string{os.TempDir(), home},
+		src: src, info: src.Info(), ui: ui, ln: ln, token: hex.EncodeToString(b), before: text, now: text, seen: [][]byte{text}, keepIn: []string{os.TempDir(), home},
 		byeGrace: 1500 * time.Millisecond, dropGrace: 30 * time.Second, poll: 600 * time.Millisecond,
 		pages: map[chan string]bool{}, end: make(chan bool, 1),
 	}, nil
+}
+
+// Configure applies per-invocation editor flags (read-only, raw mode, initial line/col).
+func (s *Session) Configure(readOnly, forceRaw bool, line, col int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if readOnly {
+		s.info.ReadOnly = true
+		s.info.CanImages = false
+	}
+	if forceRaw {
+		s.info.Raw = true
+		s.info.ForceRaw = true
+	}
+	if line > 0 {
+		s.info.Line = line
+		s.info.Col = col
+	}
 }
 
 // URL is the private address of the editor.
@@ -174,8 +193,11 @@ func (s *Session) routes() http.Handler {
 	m.HandleFunc("GET /{$}", s.index)
 	m.Handle("GET /", files)
 	m.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		info := s.info
+		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(s.src.Info())
+		json.NewEncoder(w).Encode(info)
 	})
 	m.HandleFunc("GET /api/doc", s.load)
 	m.HandleFunc("PUT /api/doc", s.save)

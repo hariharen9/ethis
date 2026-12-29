@@ -136,7 +136,7 @@ export interface Editor {
   setInvisibles(on: boolean): void
 }
 export function createEditor(o: {
-  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; isCode?: boolean; name?: string; breaks: boolean; wrap?: boolean; invisibles?: boolean; onUpdate: (view: EditorView) => void; onLint?: (issue: LintIssue | null) => void
+  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; isCode?: boolean; readOnly?: boolean; name?: string; breaks: boolean; wrap?: boolean; invisibles?: boolean; onUpdate: (view: EditorView) => void; onLint?: (issue: LintIssue | null) => void
 }): Editor {
   const mode = new Compartment()
   const lang = new Compartment()
@@ -172,6 +172,7 @@ export function createEditor(o: {
       doc: o.doc,
       extensions: [
         history({ newGroupDelay: 400 }), drawSelection(), dropCursor(),
+        ...(o.readOnly ? [EditorState.readOnly.of(true)] : []),
         wrap.of(o.wrap === false ? [] : EditorView.lineWrapping),
         invisibles.of(o.invisibles ? [highlightWhitespace(), highlightTrailingWhitespace()] : []),
         lang.of(o.isCode ? [] : ethisLanguage()), extra.of(o.isCode && o.name ? extraFor(o.name, true) : []), syntaxHighlighting(code), hardBreaks.of(o.breaks), editorHost.of(o.host),

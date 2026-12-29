@@ -49,8 +49,12 @@ func run() int {
 		fmt.Print(cli.Help)
 		return 0
 	}
+	if o.About {
+		log.About(version)
+		return 0
+	}
 	if o.Version {
-		fmt.Println("ethis", version)
+		fmt.Println("ethis v" + version)
 		return 0
 	}
 	src, err := open(o)
@@ -64,6 +68,7 @@ func run() int {
 		log.Error(err)
 		return 2
 	}
+	s.Configure(o.Read, o.Raw, o.Line, o.Col)
 
 	info := src.Info()
 	var openErr error
@@ -71,7 +76,7 @@ func run() int {
 		openErr = browser.Open(s.URL(), o.Tab)
 	}
 	started := time.Now()
-	log.Opening(info.Name, info.Place, info.Kind, info.Number, s.URL(), o.NoOpen, openErr)
+	log.Opening(info.Name, info.Place, info.Kind, info.Number, s.URL(), o.NoOpen, o.Read, openErr)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -92,6 +97,8 @@ func run() int {
 		fmt.Print(r.After)
 	}
 	switch {
+	case o.Read:
+		log.Closed(info.Name, elapsed)
 	case r.Recovery != "":
 		log.Recovery(r.Recovery)
 	case r.Lost != "":
@@ -104,7 +111,7 @@ func run() int {
 	default:
 		log.Unchanged(info.Name, elapsed)
 	}
-	if r.Unsaved {
+	if r.Unsaved && !o.Read {
 		return 1
 	}
 	return 0

@@ -20,6 +20,12 @@ func TestParse(t *testing.T) {
 		"./pr":                              {Kind: "file", Target: "./pr"},
 		"-- --odd.md":                       {Kind: "file", Target: "--odd.md"},
 		"--no-open a.md":                    {Kind: "file", Target: "a.md", NoOpen: true},
+		"--read a.md":                       {Kind: "file", Target: "a.md", Read: true},
+		"--read --raw a.md":                 {Kind: "file", Target: "a.md", Read: true, Raw: true},
+		"--line 42 a.md":                    {Kind: "file", Target: "a.md", Line: 42},
+		"main.go:42:10":                     {Kind: "file", Target: "main.go", Line: 42, Col: 10},
+		"about":                             {About: true},
+		"--about":                           {About: true},
 	}
 	for in, want := range cases {
 		got, err := Parse(strings.Fields(in))
@@ -27,7 +33,7 @@ func TestParse(t *testing.T) {
 			t.Errorf("%s: %+v %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"--nope a.md", "a.md b.md", "issue", "pr abc", "issue 1 -R", "a.md -R me/app"} {
+	for _, bad := range []string{"--nope a.md", "a.md b.md", "issue", "pr abc", "issue 1 -R", "a.md -R me/app", "--line 0 a.md", "--line abc a.md"} {
 		if got, err := Parse(strings.Fields(bad)); err == nil {
 			t.Errorf("%s should be refused, got %+v", bad, got)
 		}

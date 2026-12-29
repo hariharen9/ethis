@@ -70,7 +70,7 @@ func FormatDuration(d time.Duration) string {
 }
 
 // Opening logs the start of an editing session.
-func (l *Logger) Opening(name, place, kind string, number int, url string, noOpen bool, openErr error) {
+func (l *Logger) Opening(name, place, kind string, number int, url string, noOpen, readOnly bool, openErr error) {
 	target := name
 	if number > 0 {
 		label := "PR"
@@ -80,10 +80,16 @@ func (l *Logger) Opening(name, place, kind string, number int, url string, noOpe
 		target = fmt.Sprintf("%s #%d · %s", label, number, name)
 	}
 	if !l.color {
+		mode := ""
+		if readOnly {
+			mode = " (read-only)"
+		}
 		if noOpen {
-			l.line("Open this to edit %s:\n%s", target, url)
+			l.line("Open this to edit %s%s:\n%s", target, mode, url)
 		} else if openErr != nil {
 			l.line("ethis could not open a browser. Open this yourself:\n%s", url)
+		} else if readOnly {
+			l.line("Viewing %s (read-only). Close the editor to come back here.", target)
 		} else {
 			l.line("Editing %s. Close the editor to come back here.", target)
 		}
@@ -94,6 +100,9 @@ func (l *Logger) Opening(name, place, kind string, number int, url string, noOpe
 	if place != "" {
 		top += "  " + l.paint(place, ansiMuted)
 	}
+	if readOnly {
+		top += "  " + l.paint("[read-only]", ansiAmber)
+	}
 	l.line("%s", top)
 	if noOpen {
 		l.line("%s %s", l.paint("│", ansiMuted), l.paint(url, ansiBlue))
@@ -101,7 +110,24 @@ func (l *Logger) Opening(name, place, kind string, number int, url string, noOpe
 		l.line("%s %s", l.paint("│", ansiMuted), l.paint("Could not launch browser — open manually:", ansiAmber))
 		l.line("%s %s", l.paint("│", ansiMuted), l.paint(url, ansiBlue))
 	}
-	l.line("%s %s", l.paint("╰", ansiMuted), l.paint("Waiting for editor · Ctrl+C to cancel", ansiMuted))
+	hint := "Waiting for editor · Ctrl+C to cancel"
+	if readOnly {
+		hint = "Read-only · Close the window to return"
+	}
+	l.line("%s %s", l.paint("╰", ansiMuted), l.paint(hint, ansiMuted))
+}
+
+// Closed logs a completed read-only session.
+func (l *Logger) Closed(name string, elapsed time.Duration) {
+	if !l.color {
+		l.line("Closed %s.", name)
+		return
+	}
+	l.line("%s  %s  %s",
+		l.paint("·", ansiBold, ansiMuted),
+		l.paint("Closed", ansiMuted),
+		l.paint(name+" · "+FormatDuration(elapsed), ansiDim),
+	)
 }
 
 // Saved logs a completed session with changes saved.
@@ -191,4 +217,42 @@ func (l *Logger) Error(err error) {
 		l.paint("ethis:", ansiBold, ansiRed),
 		err,
 	)
+}
+
+// About prints information about ethis and its creator.
+func (l *Logger) About(version string) {
+	if !l.color {
+		fmt.Printf(`ethis v%s
+Edit any text file cleanly from the terminal. Only what you touch changes.
+
+Single-file focus — never an IDE:
+  • Rich Markdown pages, diagrams, formulas, and tables
+  • Syntax-highlighted code for 100+ languages with outline & folding
+  • Minimal-diff CSV/TSV tables, JSON/YAML lint, secret-safe .env editor
+  • Log level highlighting & filter, sandboxed HTML/SVG preview
+  • Byte-exact round-trips: BOM, mixed line endings, final newline
+
+Creator   Hariharen  (https://hariharen.space)
+Source    https://github.com/hariharen9/ethis
+License   MIT
+`, version)
+		return
+	}
+	p := l.paint
+	fmt.Println(p("╭", ansiMuted) + " " + p("ethis", ansiBold, ansiBlue) + " " + p("v"+version, ansiMuted))
+	fmt.Println(p("│", ansiMuted) + " Edit any text file cleanly from the terminal.")
+	fmt.Println(p("│", ansiMuted) + " " + p("Only what you touch changes. Never competes with an IDE.", ansiDim))
+	fmt.Println(p("│", ansiMuted))
+	fmt.Println(p("│", ansiMuted) + " " + p("Modes", ansiBold))
+	fmt.Println(p("│", ansiMuted) + "   " + p("•", ansiBlue) + " Markdown  rich page, tables, math, diagrams, callouts")
+	fmt.Println(p("│", ansiMuted) + "   " + p("•", ansiBlue) + " Code      100+ languages, outline, folding, bracket match")
+	fmt.Println(p("│", ansiMuted) + "   " + p("•", ansiBlue) + " CSV/TSV   minimal-diff editable table view")
+	fmt.Println(p("│", ansiMuted) + "   " + p("•", ansiBlue) + " JSON/YAML inline syntax errors & optional Format")
+	fmt.Println(p("│", ansiMuted) + "   " + p("•", ansiBlue) + " .env/.ini secret masking, reveal & copy controls")
+	fmt.Println(p("│", ansiMuted) + "   " + p("•", ansiBlue) + " .log      timestamp/level highlight & filter bar")
+	fmt.Println(p("│", ansiMuted) + "   " + p("•", ansiBlue) + " HTML/SVG  sandboxed live preview")
+	fmt.Println(p("│", ansiMuted))
+	fmt.Println(p("│", ansiMuted) + " " + p("Creator", ansiBold) + "   Hariharen  " + p("https://hariharen.space", ansiBlue))
+	fmt.Println(p("│", ansiMuted) + " " + p("Source", ansiBold) + "    " + p("https://github.com/hariharen9/ethis", ansiBlue))
+	fmt.Println(p("╰", ansiMuted) + " " + p("License", ansiBold) + "   MIT")
 }
