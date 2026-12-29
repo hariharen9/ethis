@@ -181,6 +181,9 @@
 .log-debug { color: var(--ink-faint); font-weight: 600 }
 .log-line-error { background: color-mix(in srgb, var(--red-wash) 35%, transparent) }
 .log-line-warn { background: color-mix(in srgb, var(--amber-wash) 42%, transparent) }
+.cm-editor .cm-highlightSpace { background-image: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--ink-faint) 55%, transparent) 1px, transparent 1.2px) }
+.cm-editor .cm-highlightTab { background-image: linear-gradient(90deg, transparent 2px, color-mix(in srgb, var(--pencil) 35%, transparent) 2px, color-mix(in srgb, var(--pencil) 35%, transparent) calc(100% - 4px), transparent calc(100% - 4px)); background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 55% }
+.cm-editor .cm-trailingSpace { background: color-mix(in srgb, var(--red-wash) 80%, transparent); border-radius: 2px }
 .src-mark { color: var(--pencil) } .src-head, .src-strong { font-weight: 700 } .src-em { font-style: italic } .src-link { color: var(--pencil) } .src-code { color: var(--green) }
 
 /* ---------- review ---------- */

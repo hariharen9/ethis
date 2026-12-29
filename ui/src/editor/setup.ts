@@ -3,7 +3,7 @@ import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
 import { bracketMatching, foldGutter, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Prec, type Extension, type StateCommand } from '@codemirror/state'
-import { drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
+import { drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightTrailingWhitespace, highlightWhitespace, keymap, lineNumbers } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { nudgeBlock, topBlocks, turnInto, type TurnKind } from './blocks'
 import { deleteBack, deleteForward, enter, hardBreaks, indent, outdent, rawAt, selectAllInBlock, softEnter } from './commands'
@@ -128,13 +128,21 @@ function firstText(state: EditorState): number {
   return b ? lineStart(state, state.doc.lineAt(b.from)).pos : 0
 }
 
-export interface Editor { view: EditorView; setRaw(raw: boolean): void; setFile(name: string, isCode: boolean): void }
+export interface Editor {
+  view: EditorView
+  setRaw(raw: boolean): void
+  setFile(name: string, isCode: boolean): void
+  setWrap(on: boolean): void
+  setInvisibles(on: boolean): void
+}
 export function createEditor(o: {
-  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; isCode?: boolean; name?: string; breaks: boolean; onUpdate: (view: EditorView) => void; onLint?: (issue: LintIssue | null) => void
+  parent: HTMLElement; doc: string; original: string; host: EditorHost; raw: boolean; isCode?: boolean; name?: string; breaks: boolean; wrap?: boolean; invisibles?: boolean; onUpdate: (view: EditorView) => void; onLint?: (issue: LintIssue | null) => void
 }): Editor {
   const mode = new Compartment()
   const lang = new Compartment()
   const extra = new Compartment()
+  const wrap = new Compartment()
+  const invisibles = new Compartment()
   let loadId = 0
   const extraFor = (name: string, isCode: boolean): Extension => {
     if (!isCode) return []
@@ -163,7 +171,9 @@ export function createEditor(o: {
     state: EditorState.create({
       doc: o.doc,
       extensions: [
-        history({ newGroupDelay: 400 }), drawSelection(), dropCursor(), EditorView.lineWrapping,
+        history({ newGroupDelay: 400 }), drawSelection(), dropCursor(),
+        wrap.of(o.wrap === false ? [] : EditorView.lineWrapping),
+        invisibles.of(o.invisibles ? [highlightWhitespace(), highlightTrailingWhitespace()] : []),
         lang.of(o.isCode ? [] : ethisLanguage()), extra.of(o.isCode && o.name ? extraFor(o.name, true) : []), syntaxHighlighting(code), hardBreaks.of(o.breaks), editorHost.of(o.host),
         mode.of(o.isCode ? codeMode : o.raw ? plain : rich),
         originalText.of(o.original), changes, changeBars,
@@ -186,6 +196,12 @@ export function createEditor(o: {
     setFile: (name, isCode) => {
       view.dispatch({ effects: mode.reconfigure(isCode ? codeMode : rich) })
       loadFileLang(name, isCode)
+    },
+    setWrap: (on) => {
+      view.dispatch({ effects: wrap.reconfigure(on ? EditorView.lineWrapping : []) })
+    },
+    setInvisibles: (on) => {
+      view.dispatch({ effects: invisibles.reconfigure(on ? [highlightWhitespace(), highlightTrailingWhitespace()] : []) })
     },
   }
 }

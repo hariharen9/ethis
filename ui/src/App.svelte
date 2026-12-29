@@ -3,7 +3,7 @@
   import { redo, undo } from '@codemirror/commands'
   import { openSearchPanel } from '@codemirror/search'
   import type { EditorView } from '@codemirror/view'
-  import { closeText, openText, type SourceText } from './core/eol'
+  import { closeText, eolLabel, needsEolChange, openText, withEol, type SourceText } from './core/eol'
   import { delimiterFor, type DelimitedChange } from './core/csv'
   import { isEnvFile, type EnvChange } from './core/env'
   import { merge3, minimalChanges } from './core/merge'
@@ -23,6 +23,7 @@
   import { topBlocks } from './editor/blocks'
   import { activeCell } from './editor/tablewidget'
   import type { Session, WebSession } from './session'
+  import CommandPalette, { type PaletteAction } from './components/CommandPalette.svelte'
   import Dialog from './components/Dialog.svelte'
   import FormatBar from './components/FormatBar.svelte'
   import Icon from './components/Icon.svelte'
@@ -56,7 +57,17 @@
   let text = $state.raw('')
   let count = $state(0)
   let words = $state(0)
+  let cursorLine = $state(1)
+  let cursorCol = $state(1)
+  let lineCount = $state(1)
   let showRaw = $state(s.raw)
+  let wrapOn = $state(true)
+  let invisiblesOn = $state(false)
+  let eolDirty = $state(false)
+  let paletteOpen = $state(false)
+  let gotoOpen = $state(false)
+  let gotoValue = $state('')
+  let gotoEl = $state<HTMLInputElement | null>(null)
   let isCode = $state(s.raw)
   let lintIssue = $state.raw<LintIssue | null>(null)
   let tableMode = $state(true)
@@ -90,7 +101,8 @@
   let quietLink = -1
   let pointer = false
 
-  const dirty = $derived(text !== src.text)
+  const dirty = $derived(text !== src.text || eolDirty)
+  const eolName = $derived(eolLabel(src))
   const base_ = $derived(closeText(src, src.text))
   const KIND: Record<string, string> = { text: 'Text', h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', h4: 'Heading 4', bullet: 'Bulleted list', number: 'Numbered list', todo: 'To-do list', quote: 'Quote', callout: 'Callout', code: 'Code' }
 
@@ -123,6 +135,10 @@
       words = next.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0
       s.draft(next === src.text ? null : closeText(src, next), base_)
     }
+    const ln = state.doc.lineAt(state.selection.main.head)
+    cursorLine = ln.number
+    cursorCol = state.selection.main.head - ln.from + 1
+    lineCount = state.doc.lines
     count = state.field(changes).count
     float()
   }
@@ -168,6 +184,7 @@
   }
   function adopt(raw: string) {
     src = openText(raw)
+    eolDirty = false
     original = src.text
     view.dispatch({ effects: setOriginal.of(original) })
   }
@@ -194,6 +211,7 @@
           src = stored
           setText(both)
         } else src = stored
+        eolDirty = false
         refresh()
         s.draft(dirty ? closeText(src, text) : null, base_)
         return true
@@ -379,11 +397,104 @@
     view.focus()
   }
 
+  function toggleWrap() {
+    wrapOn = !wrapOn
+    editor.setWrap(wrapOn)
+    say(wrapOn ? 'Word wrap on' : 'Word wrap off')
+  }
+  function toggleInvisibles() {
+    invisiblesOn = !invisiblesOn
+    editor.setInvisibles(invisiblesOn)
+    say(invisiblesOn ? 'Showing whitespace' : 'Hiding whitespace')
+  }
+  function trimTrailing() {
+    const cur = view.state.doc.toString()
+    const next = cur.replace(/[ \t]+(?=\n|$)/g, '')
+    if (next === cur) { say('No trailing whitespace'); return }
+    view.dispatch({ changes: minimalChanges(cur, next), annotations: exact.of(true), userEvent: 'input.trim' })
+    refresh()
+    say('Trimmed trailing whitespace')
+  }
+  function convertLineEndings(target: '\n' | '\r\n') {
+    if (!needsEolChange(src, target)) { say(`Already ${target === '\r\n' ? 'CRLF' : 'LF'}`); return }
+    src = withEol(src, target)
+    eolDirty = true
+    s.draft(closeText(src, view.state.doc.toString()), base_)
+    say(`Line endings set to ${target === '\r\n' ? 'CRLF' : 'LF'} (save to write)`)
+  }
+  function eolMenu(e: MouseEvent) {
+    const items: MenuItem[] = [
+      { label: 'Convert line endings to LF (Unix)', active: eolName === 'LF', run: () => convertLineEndings('\n') },
+      { label: 'Convert line endings to CRLF (Windows)', active: eolName === 'CRLF', run: () => convertLineEndings('\r\n') },
+      { label: 'Trim trailing whitespace', section: true, run: trimTrailing },
+    ]
+    menu = { anchor: (e.currentTarget as HTMLElement).getBoundingClientRect(), items, align: 'right' }
+  }
+  function openGoto() {
+    gotoValue = `${cursorLine}`
+    gotoOpen = true
+    void tick().then(() => { gotoEl?.focus(); gotoEl?.select() })
+  }
+  function submitGoto(e: SubmitEvent) {
+    e.preventDefault()
+    const m = /^\s*(\d+)(?:\s*:\s*(\d+))?\s*$/.exec(gotoValue)
+    if (!m) return
+    const ln = Math.min(Math.max(1, Number(m[1])), view.state.doc.lines)
+    const line = view.state.doc.line(ln)
+    const col = m[2] ? Math.min(Math.max(0, Number(m[2]) - 1), line.length) : 0
+    gotoOpen = false
+    if (showPreview) previewMode = false
+    if (showEnv) envMode = false
+    if (showTable) tableMode = false
+    queueMicrotask(() => {
+      view.dispatch({ selection: { anchor: line.from + col }, scrollIntoView: true })
+      view.focus()
+      refresh()
+    })
+  }
+  function copyPath() {
+    const full = s.place ? `${s.place}/${name}` : name
+    void navigator.clipboard.writeText(full).then(() => say('Path copied'), fail)
+  }
+  const paletteActions = $derived.by((): PaletteAction[] => {
+    const copy = (f: () => Promise<void>) => () => f().then(() => say('Copied'), fail)
+    const exp = import('./export')
+    return [
+      { label: 'Go to line…', icon: 'downward', hint: `${mod}G`, run: openGoto },
+      { label: 'Find', icon: 'search', hint: `${mod}F`, run: () => { if (showTable) document.querySelector<HTMLInputElement>('.csv-filter')?.focus(); else if (showEnv) document.querySelector<HTMLInputElement>('.env-bar .csv-filter')?.focus(); else { view.focus(); openSearchPanel(view) } } },
+      ...(isJson ? [{ label: 'Format JSON', icon: 'code', run: formatCurrentJson }] : []),
+      { label: wrapOn ? 'Turn off word wrap' : 'Turn on word wrap', icon: 'alignleft', hint: 'Alt+Z', run: toggleWrap },
+      { label: invisiblesOn ? 'Hide invisible characters' : 'Show invisible characters', icon: 'eye', run: toggleInvisibles },
+      { label: 'Trim trailing whitespace', icon: 'trash', run: trimTrailing },
+      { label: 'Convert line endings to LF (Unix)', icon: 'text', run: () => convertLineEndings('\n') },
+      { label: 'Convert line endings to CRLF (Windows)', icon: 'text', run: () => convertLineEndings('\r\n') },
+      { label: 'Copy file path', icon: 'folder', run: copyPath },
+      { label: isCode ? 'Copy text' : 'Copy Markdown', icon: 'copy', run: copy(() => navigator.clipboard.writeText(text)) },
+      ...(!isCode ? [
+        { label: 'Copy for Word or email', icon: 'file', run: copy(async () => (await exp).copyRich(text)) },
+        { label: 'Export as HTML', icon: 'code', run: async () => { const x = await exp; x.download(`${base()}.html`, await x.toPage(text, base()), 'text/html') } },
+        { label: 'Print or save as PDF', icon: 'print', run: async () => (await exp).print(text, base()) },
+      ] : []),
+      { label: 'Download file', icon: 'download', run: async () => (await exp).download(isCode ? name : (/\.\w+$/.test(name) ? name : `${base()}.md`), rawNow(), isCode ? 'text/plain' : 'text/markdown') },
+      { label: 'Switch light or dark theme', icon: 'moon', run: setTheme },
+      { label: 'Keyboard shortcuts', icon: 'info', run: () => (shortcuts = true) },
+      { label: 'Save', icon: 'check', hint: `${mod}S`, run: () => void saveOnly() },
+      ...(!web ? [{ label: 'Save and close', icon: 'check', hint: `${mod}Enter`, run: () => void finish() }] : []),
+    ]
+  })
+
   function keys(e: KeyboardEvent) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'z') {
+      e.preventDefault()
+      toggleWrap()
+      return
+    }
     const m = mac ? e.metaKey : e.ctrlKey
     if (!m || e.altKey) return
     const k = e.key.toLowerCase()
-    if (k === 's') { e.preventDefault(); void saveOnly() }
+    if (k === 'p' && e.shiftKey) { e.preventDefault(); paletteOpen = !paletteOpen }
+    else if (k === 'g' && !e.shiftKey && !activeCell && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); openGoto() }
+    else if (k === 's') { e.preventDefault(); void saveOnly() }
     else if (k === 'f') {
       e.preventDefault()
       if (showTable) document.querySelector<HTMLInputElement>('.csv-filter')?.focus()
@@ -538,8 +649,30 @@
       <LivePreview {text} kind={previewKind} />
     {/if}
   </main>
-  <div class="status" aria-live="off">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</div>
+  <footer class="status" aria-live="off">
+    {#if !isCode}<span class="st-item">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>{/if}
+    <button type="button" class="st-pill" title="Go to line ({mod}G)" onclick={openGoto}>Ln {cursorLine}, Col {cursorCol}</button>
+    <button type="button" class="st-pill" title="Line endings (click to convert)" onclick={eolMenu}>{eolName}</button>
+    {#if src.bom}<span class="st-pill is-static" title="Byte order mark preserved on save">BOM</span>{/if}
+    <span class="st-pill is-static" title="Encoding">UTF-8</span>
+  </footer>
 </div>
+
+{#if paletteOpen}
+  <CommandPalette actions={paletteActions} close={() => { paletteOpen = false; view.focus() }} />
+{/if}
+{#if gotoOpen}
+  <Dialog title="Go to line" close={() => { gotoOpen = false; view.focus() }}>
+    <form class="goto-form" onsubmit={submitGoto}>
+      <label for="goto-input">Line (or line:col, 1–{lineCount})</label>
+      <input id="goto-input" bind:this={gotoEl} class="goto-input" placeholder="e.g. 42 or 42:10" bind:value={gotoValue} />
+      <div class="goto-acts">
+        <button type="button" class="plain" onclick={() => { gotoOpen = false; view.focus() }}>Cancel</button>
+        <button type="submit" class="solid">Jump</button>
+      </div>
+    </form>
+  </Dialog>
+{/if}
 
 {#if slashAt}
   <SlashMenu anchor={slashAt.anchor} query={slashAt.query} pick={pickSlash} close={() => view.dispatch({ effects: closeSlash.of(null) })} />
@@ -605,6 +738,7 @@
         ['Add a block', '/'], ['Bold', `${mod}B`], ['Italic', `${mod}I`], ['Code', `${mod}E`], ['Strikethrough', `${mod}Shift+X`], ['Link', `${mod}K`],
         ['Heading 1, 2 or 3', `${mod}Alt+1, 2, 3`], ['Plain text', `${mod}Alt+0`], ['Numbered, bulleted or to-do list', `${mod}Shift+7, 8, 9`],
         ['Move a block', 'Alt+Shift+↑ ↓'], ['Nest a list item', 'Tab'], ['Line break', 'Shift+Enter'],
+        ['Command palette', `${mod}Shift+P`], ['Go to line', `${mod}G`], ['Toggle word wrap', 'Alt+Z'],
         ['Page or Markdown', `${mod}/`], ['Find', `${mod}F`], ['Save', `${mod}S`], ...(web ? [] : [['Save and close', `${mod}Enter`]]),
       ] as [what, how]}
         <div><dt>{what}</dt><dd><kbd>{how}</kbd></dd></div>

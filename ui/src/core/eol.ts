@@ -49,3 +49,24 @@ export function closeText(src: SourceText, text: string): string {
   out.pop()
   return (src.bom ? '\uFEFF' : '') + out.join('')
 }
+
+/** Human label for a file's original line endings. */
+export function eolLabel(src: SourceText): 'LF' | 'CRLF' | 'CR' | 'Mixed' {
+  if (!src.eols.length) return src.eol === '\r\n' ? 'CRLF' : src.eol === '\r' ? 'CR' : 'LF'
+  const unique = new Set(src.eols)
+  if (unique.size > 1) return 'Mixed'
+  const only = src.eols[0]
+  return only === '\r\n' ? 'CRLF' : only === '\r' ? 'CR' : 'LF'
+}
+
+/** Explicitly return a new SourceText configured to write all lines with `target` endings. */
+export function withEol(src: SourceText, target: '\n' | '\r\n'): SourceText {
+  const eols = src.eols.map(() => target)
+  const raw = (src.bom ? '\uFEFF' : '') + src.text.replace(/\n/g, target)
+  return { ...src, eol: target, eols, raw }
+}
+
+/** Return true if converting to `target` actually changes any line ending. */
+export function needsEolChange(src: SourceText, target: '\n' | '\r\n'): boolean {
+  return src.eols.some((e) => e !== target) || src.eol !== target
+}
