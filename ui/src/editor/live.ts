@@ -1,3 +1,4 @@
+import { getSearchQuery, searchPanelOpen, setSearchQuery } from '@codemirror/search'
 import { EditorState, Facet, RangeSet, StateField, type Extension, type Range, type Transaction } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
@@ -48,11 +49,33 @@ function openBlock(state: EditorState): SyntaxNode | null {
   return ancestor(tree.resolveInner(head, 1), ...names) ?? ancestor(tree.resolveInner(head, -1), ...names)
 }
 
+function searchState(state: EditorState) {
+  if (state.readOnly || !searchPanelOpen(state)) return null
+  const q = getSearchQuery(state)
+  return q.valid && q.search ? q : null
+}
+
+function tableSearchMarks(state: EditorState, lo: number, hi: number): { from: number; to: number; cls: string }[] {
+  const q = searchState(state)
+  if (!q) return []
+  const sel = state.selection.main
+  const out: { from: number; to: number; cls: string }[] = []
+  const cur = q.getCursor(state.doc, lo, hi)
+  for (let step = cur.next(); !step.done; step = cur.next()) {
+    const { from, to } = step.value
+    const selected = sel.from === from && sel.to === to
+    out.push({ from: from - lo, to: to - lo, cls: selected ? 'cm-searchMatch cm-searchMatch-selected' : 'cm-searchMatch' })
+  }
+  return out
+}
+
 function keyOf(state: EditorState): string {
-  const { head, empty } = state.selection.main
+  const { head, anchor, empty } = state.selection.main
   const node = openBlock(state)
   const line = state.doc.lineAt(head)
-  return `${node ? node.from : ''}/${empty && lineStart(state, line).pos >= line.to ? line.number : ''}`
+  const sq = searchState(state)
+  const sk = sq ? `|${sq.search}:${+sq.caseSensitive}:${+sq.regexp}:${+sq.wholeWord}:${anchor}:${head}` : ''
+  return `${node ? node.from : ''}/${empty && lineStart(state, line).pos >= line.to ? line.number : ''}${sk}`
 }
 
 interface Part { a: number; b: number; inside: Set<number> }
@@ -226,9 +249,10 @@ export function draw(state: EditorState, part?: Part): Drawn {
             }
             if (end && /^\s*<\/details>\s*$/i.test(state.sliceDoc(end.from, end.to))) {
               const start = doc.line(a).from
-              const fold = folded?.has(start) ?? false
-              const w = new ToggleWidget({ summary: decodeEntity(m[2].trim()), folded: fold, depth: at(a).depth })
               const z = lastLine(end)
+              const hasSearchHit = !!searchState(state) && cursor.from >= start && cursor.to <= doc.line(z).to
+              const fold = !hasSearchHit && (folded?.has(start) ?? false)
+              const w = new ToggleWidget({ summary: decodeEntity(m[2].trim()), folded: fold, depth: at(a).depth })
               block(a, fold ? z : e, Decoration.replace({ widget: w, block: true }))
               if (fold) foldedUntil = doc.line(z).to
               else {
@@ -252,7 +276,10 @@ export function draw(state: EditorState, part?: Part): Drawn {
         case 'Table': {
           const e = lastLine(node)
           const lo = doc.line(a).from, hi = doc.line(e).to
-          const marks = state.facet(highlights).filter((h) => h.from <= hi && h.to >= lo).map((h) => ({ from: h.from - lo, to: h.to - lo, cls: h.cls }))
+          const marks = [
+            ...state.facet(highlights).filter((h) => h.from <= hi && h.to >= lo).map((h) => ({ from: h.from - lo, to: h.to - lo, cls: h.cls })),
+            ...tableSearchMarks(state, lo, hi),
+          ]
           block(a, e, Decoration.replace({ widget: new TableWidget(state.sliceDoc(lo, hi), at(a).depth, marks), block: true }))
           for (let n = a; n <= e; n++) closed.add(n)
           return false
@@ -415,7 +442,8 @@ export const drawn = StateField.define<Drawn>({
   update(v, tr) {
     const quick = !tr.effects.length && partial(v, tr)
     if (quick) return quick
-    if (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(toggleFold))) return draw(tr.state)
+    if (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(toggleFold) || e.is(setSearchQuery))) return draw(tr.state)
+    if (searchPanelOpen(tr.state) !== searchPanelOpen(tr.startState)) return draw(tr.state)
     if (tr.selection && keyOf(tr.state) !== v.key) return draw(tr.state)
     return v
   },

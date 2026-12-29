@@ -1,5 +1,17 @@
+# Dependencies
 node_modules/
+
+# Build output
 /bin/
-/ui/dist/*
-!/ui/dist/.gitkeep
+/mdthis
+/mdthis.exe
+
+# Test & coverage output
 /ui/test-results/
+*.test
+*.out
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini

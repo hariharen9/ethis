@@ -186,6 +186,8 @@ span.md-added { background: var(--add-wash); border-radius: 3px; box-shadow: 0 1
 span.md-removed { background: var(--red-wash); border-radius: 3px; text-decoration: line-through; text-decoration-color: var(--red) }
 .md-table .md-added { background: var(--add-wash) !important }
 .md-table .md-removed { background: var(--red-wash) !important; text-decoration: line-through }
+.md-table .cm-searchMatch { background: var(--amber-wash) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 55%, transparent) }
+.md-table .cm-searchMatch-selected { background: color-mix(in srgb, var(--amber) 45%, var(--page)) !important; box-shadow: inset 0 0 0 2px var(--amber) }
 
 /* ---------- find ---------- */
 .cm-editor .cm-panels { background: var(--page); color: var(--ink); border: 0; z-index: 8 }

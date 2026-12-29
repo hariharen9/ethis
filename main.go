@@ -11,11 +11,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"mdthis/internal/browser"
-	"mdthis/internal/cli"
-	"mdthis/internal/diff"
-	"mdthis/internal/session"
-	"mdthis/internal/source"
+	"github.com/hariharen9/mdthis/internal/browser"
+	"github.com/hariharen9/mdthis/internal/cli"
+	"github.com/hariharen9/mdthis/internal/diff"
+	"github.com/hariharen9/mdthis/internal/session"
+	"github.com/hariharen9/mdthis/internal/source"
 )
 
 //go:embed all:ui/dist

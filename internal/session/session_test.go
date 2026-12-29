@@ -11,7 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"mdthis/internal/source"
+	"github.com/hariharen9/mdthis/internal/source"
 )
 
 type fixture struct {

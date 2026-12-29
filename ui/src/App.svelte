@@ -323,6 +323,7 @@
     if (!m || e.altKey) return
     const k = e.key.toLowerCase()
     if (k === 's') { e.preventDefault(); void saveOnly() }
+    else if (k === 'f') { e.preventDefault(); openSearchPanel(view) }
     else if (k === 'enter' && !web) { e.preventDefault(); void finish() }
     else if (k === '/') { e.preventDefault(); setRaw(!showRaw) }
     else if (k === 'o' && web) { e.preventDefault(); void replaceDoc(web.open) }

@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"mdthis/internal/source"
+	"github.com/hariharen9/mdthis/internal/source"
 )
 
 const maxBody = 64 << 20

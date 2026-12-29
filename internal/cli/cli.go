@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"mdthis/internal/source"
+	"github.com/hariharen9/mdthis/internal/source"
 )
 
 // Options is what the person asked for.

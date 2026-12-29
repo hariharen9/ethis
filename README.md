@@ -6,7 +6,7 @@ Edit Markdown like a document, from the terminal. Only what you touch changes.
 mdthis README.md
 ```
 
-A window opennssssss with your file drawn as a page. Edit it, press **Save and close**, and you are back in the terminal. The file is still plain Markdown, and every line you didn't touch is exactly as it was: same bullets, same spacing, same line endings.
+A window opens with your file drawn as a page. Edit it, press **Save and close**, and you are back in the terminal. The file is still plain Markdown, and every line you didn't touch is exactly as it was: same bullets, same spacing, same line endings.
 
 ## Build
 

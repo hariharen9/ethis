@@ -1,5 +1,6 @@
 import { defaultKeymap, redo, undo } from '@codemirror/commands'
 import { markdown, commonmarkLanguage } from '@codemirror/lang-markdown'
+import { findNext, findPrevious, openSearchPanel } from '@codemirror/search'
 import { EditorSelection, EditorState, Prec, type StateCommand } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, WidgetType, type Command } from '@codemirror/view'
 import { cellValue, deleteColumn, deleteRow, editCell, encodeCell, insertColumn, insertRow, moveColumn, moveRow, parseTable, setAlign, type Align, type Change, type Table } from '../core/table'
@@ -126,13 +127,25 @@ class TableController {
   private fill(el: HTMLElement, r: number, c: number) {
     el.replaceChildren(renderInline(this.value(r, c), this.host.resolve))
     const cell = this.table.rows[r].cells[c]
-    const hit = cell && this.marks.find((m) => m.from < Math.max(cell.to, cell.from + 1) && m.to > cell.from)
-    el.parentElement!.classList.remove('md-added', 'md-removed')
-    if (hit) el.parentElement!.classList.add(hit.cls)
+    const td = el.parentElement!
+    td.classList.remove('md-added', 'md-removed', 'cm-searchMatch', 'cm-searchMatch-selected')
+    if (!cell) return
+    const end = Math.max(cell.to, cell.from + 1)
+    let selected = false
+    for (const m of this.marks) {
+      if (m.from < end && m.to > cell.from) {
+        for (const cls of m.cls.split(/\s+/)) {
+          if (cls) td.classList.add(cls)
+          if (cls === 'cm-searchMatch-selected') selected = true
+        }
+      }
+    }
+    if (selected) td.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   update(text: string, marks: Mark[]) {
     const old = this.table, before = this.text
+    const marksChanged = JSON.stringify(this.marks) !== JSON.stringify(marks)
     this.text = text
     this.marks = marks
     this.table = parseTable(text)!
@@ -149,7 +162,7 @@ class TableController {
             inner.dispatch({ changes: { from: 0, to: inner.state.doc.length, insert: next }, selection: { anchor: next.length } })
             this.syncing = false
           }
-        } else if ((was ? cellValue(before, was) : '') !== next || row.cells[c] === undefined) this.fill(this.cells[r][c], r, c)
+        } else if (marksChanged || (was ? cellValue(before, was) : '') !== next || row.cells[c] === undefined) this.fill(this.cells[r][c], r, c)
       }
     })
   }
@@ -195,6 +208,9 @@ class TableController {
             { key: 'Mod-z', run: () => undo(this.outer), preventDefault: true },
             { key: 'Mod-y', run: () => redo(this.outer), preventDefault: true },
             { key: 'Mod-Shift-z', run: () => redo(this.outer), preventDefault: true },
+            { key: 'Mod-f', run: () => openSearchPanel(this.outer), preventDefault: true },
+            { key: 'Mod-g', run: () => findNext(this.outer), shift: () => findPrevious(this.outer), preventDefault: true },
+            { key: 'F3', run: () => findNext(this.outer), shift: () => findPrevious(this.outer), preventDefault: true },
             { key: 'Mod-b', run: toggleMark('strong') },
             { key: 'Mod-i', run: toggleMark('em') },
             { key: 'Mod-e', run: toggleMark('code') },
