@@ -433,6 +433,23 @@ test('--read opens read-only with badge, banner, and blocks edits', async () => 
   assert.equal(await e.doc(), 'const x = 1\n')
   await e.close()
 })
+test('find shows live match counter and empty state', async () => {
+  const e = await open('alpha beta alpha\ngamma alpha\n', { name: 'notes.txt' })
+  await e.keys('Control+f')
+  await e.page.waitForSelector('.cm-search input[name=search]')
+  await e.type('alpha')
+  await e.page.waitForSelector('.cm-search-count')
+  assert.match(await e.page.locator('.cm-search-count').innerText(), /3 matches|1 \/ 3/)
+  await e.keys('Enter')
+  await e.page.waitForFunction(() => document.querySelector('.cm-search-count')?.textContent === '1 / 3')
+  await e.keys('Enter')
+  await e.page.waitForFunction(() => document.querySelector('.cm-search-count')?.textContent === '2 / 3')
+  await e.page.keyboard.press('Control+a')
+  await e.type('zzzznotfound')
+  await e.page.waitForFunction(() => document.querySelector('.cm-search-count')?.textContent === 'No matches')
+  assert.equal(await e.page.locator('.cm-search-count.is-empty').count(), 1)
+  await e.close()
+})
 
 const names = Object.keys(tests).filter((n) => !only || n.includes(only))
 let failed = 0

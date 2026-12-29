@@ -210,6 +210,8 @@ span.md-removed { background: var(--red-wash); border-radius: 3px; text-decorati
 .cm-editor .cm-search br { display: none }
 .cm-editor .cm-search .cm-textfield { font: inherit; height: 30px; margin: 0; padding: 0 10px; border: 1px solid var(--rule); border-radius: 7px; background: var(--page); width: 190px }
 .cm-editor .cm-search .cm-textfield:focus { outline: 2px solid var(--pencil); outline-offset: -1px }
+.cm-editor .cm-search .cm-search-count { font: 500 12.5px/1 var(--mono); color: var(--ink-soft); font-variant-numeric: tabular-nums; padding: 0 6px; min-width: 5ch; text-align: center; white-space: nowrap }
+.cm-editor .cm-search .cm-search-count.is-empty { color: var(--red) }
 .cm-editor .cm-search .cm-button { font: 520 13px/1 var(--text); height: 30px; margin: 0; padding: 0 10px; border: 0; border-radius: 7px; background: var(--panel); color: var(--ink) }
 .cm-editor .cm-search .cm-button:hover { background: var(--wash) }
 .cm-editor .cm-search label { display: inline-flex; align-items: center; gap: 4px; margin: 0 2px; font-size: 13px; color: var(--ink-soft) }

@@ -12,6 +12,7 @@ import { editorHost, type EditorHost } from './host'
 import { linkAt, pendingMarks, protectMarks, toggleMark, typeSpec } from './inline'
 import { detectLanguage, ethisLanguage } from './language'
 import { isLogFile, logHighlighter } from './log'
+import { searchCounter } from './searchcount'
 import { isJsonFile, isYamlFile, structuredLint, type LintIssue } from './structured'
 import { lineStart } from './lines'
 import { liveView } from './live'
@@ -178,7 +179,7 @@ export function createEditor(o: {
         lang.of(o.isCode ? [] : ethisLanguage()), extra.of(o.isCode && o.name ? extraFor(o.name, true) : []), syntaxHighlighting(code), hardBreaks.of(o.breaks), editorHost.of(o.host),
         mode.of(o.isCode ? codeMode : o.raw ? plain : rich),
         originalText.of(o.original), changes, changeBars,
-        search({ top: true }), highlightSelectionMatches({ minSelectionLength: 3 }),
+        search({ top: true }), searchCounter, highlightSelectionMatches({ minSelectionLength: 3 }),
         keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap.filter((k) => k.key !== 'Mod-Enter' && k.key !== 'Mod-/')]),
         EditorView.contentAttributes.of({ 'aria-label': 'Document' }),
         EditorView.updateListener.of(() => o.onUpdate(view)),
