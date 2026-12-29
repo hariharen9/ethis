@@ -1,18 +1,41 @@
 <script lang="ts">
   import DOMPurify from 'dompurify'
 
-  let { text, kind }: { text: string; kind: 'html' | 'svg' } = $props()
+  let {
+    text,
+    kind,
+    previewUrl,
+    setPreview,
+  }: {
+    text: string
+    kind: 'html' | 'svg'
+    previewUrl?: string
+    setPreview?: (text: string) => Promise<void>
+  } = $props()
 
-  const htmlDoc = $derived(
-    kind === 'html'
-      ? DOMPurify.sanitize(text, {
-          WHOLE_DOCUMENT: true,
-          ADD_TAGS: ['style', 'link'],
-          FORBID_TAGS: ['script', 'form', 'object', 'embed', 'base'],
-          FORBID_ATTR: ['formaction'],
-        })
-      : '',
-  )
+  const useServer = $derived(kind === 'html' && !!previewUrl && !!setPreview)
+  let frameSrc = $state('')
+  let loadError = $state('')
+  let scripts = $state(false)
+  let seq = 0
+
+  $effect(() => {
+    if (!useServer) return
+    const current = text
+    const id = ++seq
+    let live = true
+    frameSrc = ''
+    loadError = ''
+    void setPreview!(current)
+      .then(() => {
+        if (!live || id !== seq) return
+        frameSrc = `${previewUrl}${previewUrl!.includes('?') ? '&' : '?'}v=${Date.now()}-${id}`
+      })
+      .catch((e: unknown) => {
+        if (live && id === seq) loadError = (e as Error).message || 'Could not load the preview.'
+      })
+    return () => { live = false }
+  })
 
   const svgMarkup = $derived(
     kind === 'svg'
@@ -31,12 +54,44 @@
 </script>
 
 <div class={['preview-view', { 'is-svg': kind === 'svg' }]}>
-  <div class="preview-note">Sandboxed preview · scripts disabled</div>
-  <iframe
-    class="preview-frame"
-    title="{kind.toUpperCase()} preview"
-    sandbox=""
-    referrerpolicy="no-referrer"
-    srcdoc={kind === 'html' ? htmlDoc : svgDoc}
-  ></iframe>
+  <div class="preview-note">
+    <span>
+      {kind === 'html'
+        ? scripts ? 'Isolated preview · scripts enabled' : 'Isolated preview · scripts disabled'
+        : 'Sandboxed preview · scripts disabled'}
+    </span>
+    {#if kind === 'html'}
+      <label class="preview-toggle">
+        <input type="checkbox" bind:checked={scripts} />
+        Enable scripts
+      </label>
+    {/if}
+  </div>
+  {#if useServer}
+    {#key scripts}
+      {#if frameSrc}
+        <iframe
+          class="preview-frame"
+          title="HTML preview"
+          sandbox={scripts ? 'allow-scripts allow-same-origin allow-forms allow-modals' : 'allow-same-origin'}
+          referrerpolicy="no-referrer"
+          src={frameSrc}
+        ></iframe>
+      {:else if loadError}
+        <div class="preview-message">{loadError}</div>
+      {:else}
+        <div class="preview-message">Loading preview…</div>
+      {/if}
+    {/key}
+  {:else}
+    {#key `${kind}-${scripts}`}
+      <iframe
+        class="preview-frame"
+        title="{kind.toUpperCase()} preview"
+        sandbox={kind === 'html' ? (scripts ? 'allow-scripts' : '') : ''}
+        referrerpolicy="no-referrer"
+        srcdoc={kind === 'html' ? text : svgDoc}
+      ></iframe>
+    {/key}
+  {/if}
 </div>

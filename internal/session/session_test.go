@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -220,6 +221,78 @@ func TestOnlyImagesInsideTheProjectAreServed(t *testing.T) {
 		if r, _ := f.call("GET", "asset?path="+path, "", nil); r.StatusCode != want {
 			t.Errorf("%s: %s", path, r.Status)
 		}
+	}
+}
+
+func TestPreviewRunsOnItsOwnOriginAndServesWebFilesOnly(t *testing.T) {
+	f := start(t, "<h1>old</h1>")
+	dir := filepath.Dir(f.path)
+	os.WriteFile(filepath.Join(dir, "style.css"), []byte("h1{color:red}"), 0o644)
+	os.WriteFile(filepath.Join(dir, "app.js"), []byte("window.ran=true"), 0o644)
+	os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("no"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".hidden.css"), []byte("no"), 0o644)
+	outside := filepath.Join(filepath.Dir(dir), "outside.css")
+	os.WriteFile(outside, []byte("no"), 0o644)
+
+	prev := f.s.info.Preview
+	if prev == "" {
+		t.Fatal("no preview URL")
+	}
+	pu, err := url.Parse(prev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main, _ := url.Parse(f.s.URL())
+	if pu.Host == main.Host {
+		t.Fatal("preview must not share the editor origin")
+	}
+	r, body := f.call("GET", "", "", nil)
+	if !strings.Contains(r.Header.Get("Content-Security-Policy"), "frame-src 'self' http://"+pu.Host) {
+		t.Fatal("editor CSP must allow the preview origin")
+	}
+	_ = body
+
+	req, _ := http.NewRequest("PUT", f.s.URL()+"api/preview", strings.NewReader("<h1>new</h1><script>window.parent.x=1</script>"))
+	r, err = http.DefaultClient.Do(req)
+	if err != nil || r.StatusCode != 204 {
+		t.Fatal("preview text was not accepted", err, r.StatusCode)
+	}
+	r, _ = http.Get(prev)
+	bodyb, _ := io.ReadAll(r.Body)
+	if r.StatusCode != 200 || string(bodyb) != "<h1>new</h1><script>window.parent.x=1</script>" {
+		t.Fatal(r.Status, string(bodyb))
+	}
+	if csp := r.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src") || !strings.Contains(csp, "frame-ancestors 'self' http://"+main.Host) {
+		t.Fatal(csp)
+	}
+
+	base := prev[:strings.LastIndex(prev, "/")+1]
+	for path, want := range map[string]int{"style.css": 200, "app.js": 200, "secret.txt": 404, ".hidden.css": 404, "../outside.css": 404} {
+		r, _ := http.Get(base + path)
+		if r.StatusCode != want {
+			t.Errorf("%s: %s", path, r.Status)
+		}
+	}
+	root := "http://" + pu.Host + "/style.css"
+	r, _ = http.Get(root)
+	if r.StatusCode != 404 {
+		t.Fatal("a root-relative file needs same-origin fetch metadata: ", r.Status)
+	}
+	req, _ = http.NewRequest("GET", root, nil)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	r, _ = http.DefaultClient.Do(req)
+	if r.StatusCode != 200 || r.Header.Get("Content-Type") != "text/css; charset=utf-8" {
+		t.Fatal(r.Status, r.Header)
+	}
+
+	req, _ = http.NewRequest("GET", prev, nil)
+	req.Host = "evil.example"
+	r, _ = http.DefaultClient.Do(req)
+	if r.StatusCode != 403 {
+		t.Fatal("a foreign Host should be refused by the preview: ", r.Status)
+	}
+	if r, _ := f.call("GET", "api/doc", "", map[string]string{"Origin": "http://" + pu.Host}); r.StatusCode != 403 {
+		t.Fatal("the preview origin must not reach the editor API: ", r.Status)
 	}
 }
 

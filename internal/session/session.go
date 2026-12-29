@@ -52,24 +52,31 @@ type Session struct {
 	ln    net.Listener
 	token string
 
+	previewLn    net.Listener
+	previewToken string
+	previewRoot  string
+	previewRel   string
+	previewFile  string
+
 	byeGrace, dropGrace, poll time.Duration
 	keepIn                    []string // folders to try for unsaved text
 	info                      source.Info
 
-	mu     sync.Mutex
-	saveMu sync.Mutex
-	before []byte   // text the final diff is measured from
-	now    []byte   // text last read or written
-	draft  []byte   // unsaved text, or nil
-	base   []byte   // the version draft was edited from
-	prior  []byte   // the draft before this one
-	seq    int64    // number of the newest draft or save seen
-	seen   [][]byte // versions the page may refer to by hash
-	images []image
-	pages  map[chan string]bool
-	ending *time.Timer
-	end    chan bool // true to discard
-	once   sync.Once
+	mu          sync.Mutex
+	saveMu      sync.Mutex
+	before      []byte   // text the final diff is measured from
+	now         []byte   // text last read or written
+	draft       []byte   // unsaved text, or nil
+	base        []byte   // the version draft was edited from
+	prior       []byte   // the draft before this one
+	previewText []byte   // latest HTML sent by the page for the live preview
+	seq         int64    // number of the newest draft or save seen
+	seen        [][]byte // versions the page may refer to by hash
+	images      []image
+	pages       map[chan string]bool
+	ending      *time.Timer
+	end         chan bool // true to discard
+	once        sync.Once
 }
 
 // New reads the document and claims a local port.
@@ -85,11 +92,55 @@ func New(src source.Source, ui fs.FS) (*Session, error) {
 	b := make([]byte, 24)
 	rand.Read(b)
 	home, _ := os.UserHomeDir()
-	return &Session{
-		src: src, info: src.Info(), ui: ui, ln: ln, token: hex.EncodeToString(b), before: text, now: text, seen: [][]byte{text}, keepIn: []string{os.TempDir(), home},
+	s := &Session{
+		src: src, info: src.Info(), ui: ui, ln: ln, token: hex.EncodeToString(b), before: text, now: text, previewText: text, seen: [][]byte{text}, keepIn: []string{os.TempDir(), home},
 		byeGrace: 1500 * time.Millisecond, dropGrace: 30 * time.Second, poll: 600 * time.Millisecond,
 		pages: map[chan string]bool{}, end: make(chan bool, 1),
-	}, nil
+	}
+	if f, ok := src.(*source.File); ok {
+		pln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			ln.Close()
+			return nil, err
+		}
+		root, rel, real, err := previewPaths(f.Path)
+		if err != nil {
+			pln.Close()
+			ln.Close()
+			return nil, err
+		}
+		pb := make([]byte, 24)
+		rand.Read(pb)
+		s.previewLn, s.previewToken = pln, hex.EncodeToString(pb)
+		s.previewRoot, s.previewRel, s.previewFile = root, rel, real
+		escaped := (&url.URL{Path: "/" + rel}).EscapedPath()
+		s.info.Preview = fmt.Sprintf("http://%s/p/%s%s", pln.Addr(), s.previewToken, escaped)
+	}
+	return s, nil
+}
+
+// previewPaths finds the project root and the document's path inside it, for the preview server.
+func previewPaths(file string) (root, rel, real string, err error) {
+	dir := filepath.Dir(file)
+	root, err = filepath.EvalSymlinks(project(dir))
+	if err != nil {
+		return "", "", "", err
+	}
+	dirReal, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", "", "", err
+	}
+	real = filepath.Join(dirReal, filepath.Base(file))
+	if r, err := filepath.EvalSymlinks(file); err == nil {
+		real = r
+	}
+	rel, err = filepath.Rel(root, real)
+	if err != nil || !filepath.IsLocal(rel) {
+		root = dirReal
+		rel = filepath.Base(file)
+		real = filepath.Join(dirReal, filepath.Base(file))
+	}
+	return root, filepath.ToSlash(rel), real, nil
 }
 
 // Configure applies per-invocation editor flags (read-only, raw mode, initial line/col).
@@ -122,6 +173,11 @@ func hash(b []byte) string {
 func (s *Session) Run(ctx context.Context) Result {
 	srv := &http.Server{Handler: s.guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(s.ln)
+	var psrv *http.Server
+	if s.previewLn != nil {
+		psrv = &http.Server{Handler: s.previewHandler(), ReadHeaderTimeout: 10 * time.Second}
+		go psrv.Serve(s.previewLn)
+	}
 	watching, stop := context.WithCancel(ctx)
 	defer stop()
 	if f, ok := s.src.(*source.File); ok {
@@ -137,6 +193,13 @@ func (s *Session) Run(ctx context.Context) Result {
 	defer cancel()
 	if srv.Shutdown(quit) != nil {
 		srv.Close()
+	}
+	if psrv != nil {
+		quit2, cancel2 := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		if psrv.Shutdown(quit2) != nil {
+			psrv.Close()
+		}
+		cancel2()
 	}
 
 	s.mu.Lock()
@@ -210,6 +273,7 @@ func (s *Session) routes() http.Handler {
 	})
 	m.HandleFunc("POST /api/bye", func(w http.ResponseWriter, r *http.Request) { s.endSoon(s.byeGrace) })
 	m.HandleFunc("GET /api/events", s.events)
+	m.HandleFunc("PUT /api/preview", s.keepPreview)
 	m.HandleFunc("GET /asset", s.asset)
 	m.HandleFunc("POST /api/image", s.image)
 	return m
@@ -224,7 +288,11 @@ func (s *Session) index(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src * data: blob:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	frames := "'self'"
+	if s.previewLn != nil {
+		frames += " http://" + s.previewLn.Addr().String()
+	}
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src * data: blob:; connect-src 'self'; frame-src "+frames+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	io.WriteString(w, strings.Replace(string(page), `name="ethis" content="web"`, `name="ethis" content="terminal"`, 1))
 }
 
@@ -307,6 +375,22 @@ func (s *Session) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"text": string(s.draft), "base": string(s.base)})
+}
+
+// keepPreview stores the page's current text for the live HTML preview.
+func (s *Session) keepPreview(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.src.(*source.File); !ok {
+		http.NotFound(w, r)
+		return
+	}
+	text, ok := body(w, r)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	s.previewText = text
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Session) load(w http.ResponseWriter, r *http.Request) {
@@ -483,6 +567,135 @@ func (s *Session) watch(ctx context.Context, f *source.File) {
 		told = h
 		s.mu.Unlock()
 	}
+}
+
+/* ---------- live preview ---------- */
+
+// The preview server is a separate loopback origin: scripts in the page can load
+// their own CSS, JS and assets, but cannot reach the editor or its session token.
+var previewTypes = map[string]string{
+	".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".js":  "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+	".json": "application/json; charset=utf-8", ".map": "application/json; charset=utf-8",
+	".xml":  "application/xml; charset=utf-8",
+	".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf", ".eot": "application/vnd.ms-fontobject",
+	".wasm": "application/wasm",
+	".mp3":  "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg",
+	".mp4": "video/mp4", ".webm": "video/webm",
+}
+
+func previewType(ext string) string {
+	if t, ok := previewTypes[ext]; ok {
+		return t
+	}
+	return types[ext]
+}
+
+func hiddenPath(p string) bool {
+	for _, seg := range strings.Split(filepath.ToSlash(p), "/") {
+		if seg == "" || strings.HasPrefix(seg, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Session) previewCSP() string {
+	frame := "'self' http://" + s.ln.Addr().String()
+	return "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https: http:; style-src 'self' 'unsafe-inline' data: https: http:; img-src * data: blob:; font-src * data:; media-src * data: blob:; connect-src *; frame-src * data: blob:; worker-src * blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors " + frame
+}
+
+func (s *Session) previewDoc(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", s.previewCSP())
+	if r.Method == http.MethodHead {
+		return
+	}
+	s.mu.Lock()
+	b := s.previewText
+	s.mu.Unlock()
+	w.Write(b)
+}
+
+func (s *Session) previewHandler() http.Handler {
+	addr := s.previewLn.Addr().String()
+	prefix := "/p/" + s.previewToken + "/"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+		if r.Host != addr {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		raw := r.URL.Path
+		rel, ok := strings.CutPrefix(raw, prefix)
+		if !ok {
+			// A page on this origin may use root-relative URLs such as /style.css.
+			if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+				http.NotFound(w, r)
+				return
+			}
+			rel = strings.TrimPrefix(raw, "/")
+		}
+		if strings.ContainsAny(rel, "\\\x00") {
+			http.NotFound(w, r)
+			return
+		}
+		rel = strings.TrimPrefix(path.Clean("/"+rel), "/")
+		if rel == "" {
+			http.NotFound(w, r)
+			return
+		}
+		if rel == s.previewRel {
+			s.previewDoc(w, r)
+			return
+		}
+		if hiddenPath(rel) {
+			http.NotFound(w, r)
+			return
+		}
+		full := filepath.Join(s.previewRoot, filepath.FromSlash(rel))
+		real, err := filepath.EvalSymlinks(full)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		inside, err := filepath.Rel(s.previewRoot, real)
+		if err != nil || !filepath.IsLocal(inside) || hiddenPath(inside) {
+			http.NotFound(w, r)
+			return
+		}
+		if real == s.previewFile {
+			s.previewDoc(w, r)
+			return
+		}
+		kind := previewType(strings.ToLower(path.Ext(inside)))
+		if kind == "" {
+			http.NotFound(w, r)
+			return
+		}
+		b, err := os.ReadFile(real)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		h.Set("Content-Type", kind)
+		if strings.HasPrefix(kind, "text/html") {
+			h.Set("Content-Security-Policy", s.previewCSP())
+		}
+		if r.Method == http.MethodHead {
+			return
+		}
+		w.Write(b)
+	})
 }
 
 /* ---------- images ---------- */

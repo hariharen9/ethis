@@ -369,6 +369,48 @@ test('svg and html toggle a sandboxed live preview without scripts', async () =>
   assert.doesNotMatch(srcdoc, /<script/i)
   await e.close()
 })
+test('html preview loads relative css and js in an isolated origin', async () => {
+  const html = `<!doctype html>
+<html><head><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/root.css"><style>#inline{color:rgb(1, 2, 3)}</style></head>
+<body><h1 id="title">Before</h1><p id="inline">x</p><img id="pic" src="pic.png" alt="">
+<script src="app.js"></script>
+<script>
+  window.inlineRan = true
+  try { parent.document.title = 'taken over'; window.parentAccess = true } catch { window.parentAccess = false }
+</script></body></html>`
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+  const e = await open(html, {
+    name: 'index.html',
+    files: {
+      'style.css': '#title{color:rgb(10, 20, 30)}',
+      'root.css': '#title{font-weight:700}',
+      'app.js': 'window.externalRan = true; document.getElementById("title").dataset.js = "yes";',
+      'pic.png': png,
+    },
+  })
+  await e.at('Before'); await e.type(' edited')
+  await e.page.click('header button:has-text("Preview")')
+  await e.page.waitForSelector('iframe.preview-frame')
+  const f = e.page.frameLocator('iframe.preview-frame')
+  await f.locator('#title').waitFor()
+  assert.equal(await f.locator('#title').innerText(), 'Before edited')
+  assert.equal(await f.locator('#title').evaluate((el) => getComputedStyle(el).color), 'rgb(10, 20, 30)')
+  assert.equal(await f.locator('#title').evaluate((el) => getComputedStyle(el).fontWeight), '700')
+  assert.equal(await f.locator('#inline').evaluate((el) => getComputedStyle(el).color), 'rgb(1, 2, 3)')
+  assert.equal(await f.locator('#pic').evaluate((el) => el.complete && el.naturalWidth === 1), true)
+  assert.equal(await f.locator('body').evaluate(() => window.inlineRan), undefined)
+  assert.equal(await e.page.locator('.preview-toggle input').isChecked(), false)
+  const src = await e.page.locator('iframe.preview-frame').getAttribute('src')
+  assert.notEqual(new URL(src).port, new URL(e.page.url()).port)
+  await e.page.locator('.preview-toggle input').check()
+  await e.page.waitForSelector('iframe.preview-frame')
+  await f.locator('#title[data-js="yes"]').waitFor()
+  assert.equal(await f.locator('body').evaluate(() => window.externalRan), true)
+  assert.equal(await f.locator('body').evaluate(() => window.inlineRan), true)
+  assert.equal(await f.locator('body').evaluate(() => window.parentAccess), false)
+  assert.notEqual(await e.page.title(), 'taken over')
+  await e.close()
+})
 test('code outline lists symbols and jumps to line', async () => {
   const e = await open('package main\n\ntype Server struct{}\n\nfunc main() {\n\tprintln("hi")\n}\n', { name: 'main.go' })
   await e.page.waitForSelector('.is-raw.is-code')

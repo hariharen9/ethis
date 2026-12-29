@@ -17,6 +17,8 @@ export interface Session {
   col?: number
   breaks: boolean
   canImages: boolean
+  preview?: string
+  setPreview?(text: string): Promise<void>
   load(): Promise<string>
   save(raw: string): Promise<Saved>
   resolve(src: string): string
@@ -96,6 +98,9 @@ export async function terminalSession(): Promise<Session> {
   return {
     ...info,
     load,
+    async setPreview(text) {
+      await post('api/preview', text, { 'Content-Type': 'text/html; charset=utf-8' }, 'PUT')
+    },
     async save(raw) {
       const n = next()
       const r = await post('api/doc', raw, { 'If-Match': hash, 'X-Seq': String(n), 'Content-Type': 'text/plain; charset=utf-8' }, 'PUT')

@@ -665,7 +665,7 @@
     {:else if showEnv}
       <EnvView {text} {original} onChange={applyEnvChange} onCopy={copyValue} />
     {:else if showPreview && previewKind}
-      <LivePreview {text} kind={previewKind} />
+      <LivePreview {text} kind={previewKind} previewUrl={s.preview} setPreview={s.setPreview} />
     {/if}
   </main>
   <footer class="status" aria-live="off">

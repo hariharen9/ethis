@@ -35,6 +35,7 @@ type Info struct {
 	Col       int    `json:"col,omitempty"`
 	Breaks    bool   `json:"breaks"`
 	CanImages bool   `json:"canImages"`
+	Preview   string `json:"preview,omitempty"`
 }
 
 // Source is somewhere a document lives.
